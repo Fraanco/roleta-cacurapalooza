@@ -417,7 +417,7 @@ It uses:
 
 - **IndexedDB event journal:** ordered, append-only non-Tribunal interaction records.
 - **IndexedDB private vote ledger:** directly unlinked Tribunal vote records in a separate object store.
-- **Materialized session state:** current round, active Legacy, seen-content windows, and aggregate results derived from the journal.
+- **Materialized session state:** current round and active Legacy derived from the interaction journal; Tribunal repetition/coverage/vote projections derived from the private state and vote ledger.
 - **Separate sync outboxes:** interaction-event and private-vote records awaiting cloud acknowledgment.
 - **Cache/service worker:** static app shell and versioned content package.
 - **Storage API:** requests persistent storage and reports whether persistence was granted.
@@ -579,6 +579,7 @@ The UI and CSV expose only per-question aggregates. Recovery JSON contains the f
 - Malformed or permanently rejected records move to a visible quarantine queue and do not retry forever. A quarantined record blocks “safe backup” status until the operator exports diagnostics or repairs/replaces the session from recovery.
 - Partial acknowledgments are allowed only between complete transactions, never inside one.
 - Tribunal cross-ledger commits use `POST /tribunal-commits`, which accepts the generic journal transaction, complete updated private state, and optional final vote atomically. It deduplicates by `eventId`, enforces private-revision compare-and-swap, deduplicates an optional vote by `voteId`, and acknowledges every supplied part or none. The database stores no exported join key between them.
+- Private revisions process strictly in ascending increments of one. Retrying the already-current revision with identical checksums and IDs succeeds as a duplicate no-op; a gap, stale non-identical revision, or checksum conflict returns a permanent conflict for operator recovery.
 - The operator console displays acknowledged, pending, and quarantined counts separately for events, private Tribunal state, and votes.
 - Closing or reloading the app does not discard the outbox.
 - Cloud acknowledgment never deletes the local journal during the event.
