@@ -18,7 +18,7 @@ The experience must be understandable without prior instructions, survive interm
 3. **The party is the game board.** Most activities move guests away from the screen and toward other people.
 4. **Consent is part of the mechanic.** Alcohol, media, touch, embarrassment, and interaction with third parties always have safe alternatives or opt-outs.
 5. **No single copy of important data.** Events are written locally first, synchronized to cloud backup, and exportable.
-6. **No unnecessary identity.** A nickname is optional. Tribunal questions and votes are stored in a separate unlinkable ledger. The ordered journal contains only generic Tribunal lifecycle events and never stores the selected question ID, answer, vote ID, nickname, or a shared correlation key.
+6. **No unnecessary identity.** A nickname is optional. Tribunal questions, private state, and votes are stored separately from the ordered interaction journal. The product prevents direct field/key linkage and never persists a Tribunal nickname. It does not promise statistical anonymity when a very small number of people vote and outside observers know who participated.
 7. **Fast recovery.** Reloads, connectivity loss, and rejected challenges must not break the party flow.
 
 ## 3. Scope
@@ -416,7 +416,7 @@ The iPad client is an installable PWA and remains fully usable during network lo
 It uses:
 
 - **IndexedDB event journal:** ordered, append-only non-Tribunal interaction records.
-- **IndexedDB private vote ledger:** unlinkable Tribunal vote records in a separate object store.
+- **IndexedDB private vote ledger:** directly unlinked Tribunal vote records in a separate object store.
 - **Materialized session state:** current round, active Legacy, seen-content windows, and aggregate results derived from the journal.
 - **Separate sync outboxes:** interaction-event and private-vote records awaiting cloud acknowledgment.
 - **Cache/service worker:** static app shell and versioned content package.
@@ -441,12 +441,12 @@ Contract:
 - `POST /sessions` creates a party session from its pinned `appBuildId`, event-schema version, build manifest URL, content version, digest, and content snapshot.
 - Session creation returns a scoped write token and a high-entropy recovery secret shown once. The operator downloads a recovery kit containing the session ID and secret.
 - `POST /events` accepts complete atomic batches of ordered, versioned interaction records.
-- `POST /tribunal-commits` atomically accepts generic ordered Tribunal lifecycle events and one privacy-ledger vote while storing them without an exported join key.
-- `GET /recovery-manifest` returns sequence coverage, vote count, content digest, and checksums.
-- `GET /events` and `GET /votes` restore acknowledged data when authenticated with the recovery secret.
+- `POST /tribunal-commits` atomically accepts generic ordered Tribunal lifecycle events plus the updated private Tribunal state and, when cast, one privacy-ledger vote. It stores them without an exported join key.
+- `GET /recovery-manifest` returns interaction-sequence coverage, private-state revision/checksum, vote count, content digest, and checksums.
+- `GET /events`, `GET /tribunal-state`, and `GET /votes` restore acknowledged data when authenticated with the recovery secret.
 - `GET /export` produces a server-side recovery export.
 - Uses `eventId` as the idempotency key.
-- Uses `voteId` as the separate private-vote idempotency key.
+- Uses `voteId` as the separate private-vote idempotency key and a monotonic private-state revision for compare-and-swap recovery.
 - Treats duplicate event IDs as successful no-ops.
 - Accepts or rejects a multi-event transaction as a complete unit.
 - Returns acknowledged IDs, contiguous sequence coverage, and checksums.
@@ -526,43 +526,60 @@ Normative enumerations:
 
 Unknown enum values are a schema rejection, not silently coerced.
 
-### 12.4 Tribunal anonymity
+### 12.4 Tribunal privacy model and recoverable private state
 
-Tribunal questions and votes do not enter the interaction journal.
+Tribunal question IDs, exposure statistics, and votes do not enter the ordered interaction journal.
 
-While a Tribunal round is active, the private ledger may hold exactly one pending offer containing:
+The private Tribunal store has two record families.
 
-- Two question IDs keyed only by generic slot A/B.
-- Optional selected slot.
+**A. Current privacy state**
+
+- Monotonic private `revision`, used only for private compare-and-swap recovery.
+- Optional single pending offer with two question IDs keyed by generic slot A/B and optional selected slot.
+- Ordered `recentQuestionIds` window used by the private repetition algorithm.
+- Per-question counters: `offered`, `revealed`, `refused`, and `voted`.
 - Pinned content version and digest.
 
-The pending offer contains no round ID, timestamp, installation ID, journal sequence, nickname, interaction event ID, or correlation key. Because the writer lease permits only one active round, recovery can resume the sole pending private offer alongside the generic Tribunal state without a stored join field.
+The state has no round ID, timestamp, installation ID, journal sequence, nickname, interaction event ID, or shared correlation key.
 
-If the participant temporarily selects the Legacy card, the pending Tribunal offer remains so a Legacy refusal can return to the exact same two slots. Completing the Legacy, abandoning the round, or refusing all cards deletes the pending private offer in the same local transaction as the corresponding generic journal event.
+State changes are normative:
 
-When a vote is cast, the same IndexedDB transaction replaces the pending offer with a final private vote containing only:
+- Preparing an offer sets `pendingOffer`, advances the private revision/window, and increments `offered`.
+- Revealing/selecting a Tribunal slot records only the private selected slot and increments `revealed`.
+- Refusing a revealed slot increments `refused` and retains remaining offer state.
+- A temporary Legacy detour leaves the pending offer intact.
+- Completing the Legacy, abandoning the round, or refusing all cards clears `pendingOffer` but retains counters and the recent-question window.
+- Casting a vote increments `voted`, clears `pendingOffer`, and writes the final vote record below.
+
+**B. Final private votes**
+
+Each final vote contains only:
 
 - Random `voteId`.
 - `questionId`.
 - `selectedOptionId`.
 - Pinned `contentVersion` and `contentDigest`.
 
-The final vote contains no slot, nickname, round ID, timestamp, journal sequence, installation ID, interaction event ID, or correlation key. The ordered journal's matching `tribunal_resolved` contains none of the private fields. The session-scoped endpoint associates the vote with the authenticated party session without copying timing or installation metadata into product data. Infrastructure receipt timestamps are not available in product results or exports.
+A final vote contains no slot, nickname, round ID, timestamp, journal sequence, installation ID, interaction event ID, or correlation key.
 
-The local vote export shuffles records before serialization, and the UI exposes only per-question aggregates. Because no question ID occurs in the ordered Tribunal lifecycle events, raw exports cannot join a selected question back to a timed round. This provides product-level unlinkability between a vote and a participant; it is not intended as adversarial anonymity against the cloud infrastructure operator.
+Every generic Tribunal journal transition and corresponding private-state update is one local cross-store transaction and one atomic cloud `/tribunal-commits` operation. Therefore an acknowledged `tribunal_offer_prepared` always restores with its two private question slots and repetition state. A crash before acknowledgment leaves both halves pending locally; a crash after acknowledgment restores both halves.
+
+The UI and CSV expose only per-question aggregates. Recovery JSON contains the final private state and shuffled raw vote set so exact counts and deduplication can be restored. No direct field/key join exists between journal rounds and private data.
+
+**Threat-model limit:** if only one person casts one vote, the aggregate or raw set necessarily reveals what that sole vote was. Someone with outside knowledge of who was using the iPad may infer identity by cardinality. The product promises no stored identity/direct linkage and secrecy during the party, not statistical anonymity against small-sample or external-observation inference.
 
 ### 12.5 Synchronization
 
 - Domain-event batches, projection changes, sequence allocation, and outbox entries commit atomically in one IndexedDB transaction.
-- Casting a Tribunal vote atomically writes the final private vote and vote outbox, deletes the pending private offer, and appends generic `tribunal_resolved` plus any generic `superprize_resolved` to the interaction journal/outbox.
+- Every Tribunal lifecycle command atomically commits the generic journal event/outbox and the updated private Tribunal state/outbox. Casting also writes the final private vote and any generic `superprize_resolved`.
 - Cloud synchronization runs asynchronously.
 - Network errors, timeouts, HTTP 429, and HTTP 5xx remain pending and retry with bounded exponential backoff.
 - HTTP 401/403 pauses synchronization and requires write-token rotation through the recovery secret.
 - Schema/version conflicts pause live mode until the pinned client/content pair is restored.
 - Malformed or permanently rejected records move to a visible quarantine queue and do not retry forever. A quarantined record blocks “safe backup” status until the operator exports diagnostics or repairs/replaces the session from recovery.
 - Partial acknowledgments are allowed only between complete transactions, never inside one.
-- Tribunal cross-ledger commits use `POST /tribunal-commits`, which accepts the generic journal transaction and private vote atomically, deduplicates the two namespaces by `eventId` and `voteId`, and acknowledges both or neither. The database stores no exported join key between them.
-- The operator console displays acknowledged, pending, and quarantined counts separately for events and votes.
+- Tribunal cross-ledger commits use `POST /tribunal-commits`, which accepts the generic journal transaction, complete updated private state, and optional final vote atomically. It deduplicates by `eventId`, enforces private-revision compare-and-swap, deduplicates an optional vote by `voteId`, and acknowledges every supplied part or none. The database stores no exported join key between them.
+- The operator console displays acknowledged, pending, and quarantined counts separately for events, private Tribunal state, and votes.
 - Closing or reloading the app does not discard the outbox.
 - Cloud acknowledgment never deletes the local journal during the event.
 
@@ -573,10 +590,10 @@ On a replacement installation:
 1. The operator imports the recovery kit.
 2. The client downloads the manifest and verifies `appBuildId`, event-schema compatibility, immutable build availability, and content digest.
 3. It continues in the current client only after tested migrations pass; otherwise it transfers recovery to the immutable historical build.
-4. The compatible client downloads the pinned content snapshot, ordered event transactions, and private votes.
+4. The compatible client downloads the pinned content snapshot, ordered event transactions, current private Tribunal state, and private votes.
 5. It verifies content/data checksums, transaction completeness, and contiguous sequence coverage.
 6. It rebuilds projections by replaying original records through any required non-destructive migrations.
-7. It recomputes Tribunal aggregates from the shuffled private-vote set.
+7. It validates the private revision/pending offer, restores the private repetition window, and recomputes Tribunal vote aggregates.
 8. It compares rebuilt checksums with the recovery manifest.
 9. Only after a match does it acquire the writer lease, continue `sessionSequence` from the acknowledged maximum plus one, and rotate the write token.
 
@@ -613,7 +630,7 @@ Capabilities:
 - Full Legacy chain timeline.
 - Announced rewards and Superprizes.
 - Participation counts, including anonymous rounds and optional nickname summaries.
-- Content items that were never shown.
+- Content coverage: never offered, offered but never revealed, revealed/refused, and completed/voted counts as applicable.
 
 ### 14.2 JSON export
 
@@ -624,6 +641,7 @@ Contains:
 - Content version.
 - Content digest and pinned content snapshot.
 - Full ordered interaction event journal with transaction boundaries.
+- Current private Tribunal state, repetition window, and per-question exposure counters.
 - Shuffled private vote records without timestamps or linkage metadata.
 - Materialized results.
 - Active and historical Legacy state.
@@ -659,7 +677,7 @@ Produces separate files for:
 
 Before local purge, pending and quarantined counts must be zero and one backup proof must pass against the sealed session:
 
-- A cloud recovery drill downloads the manifest/events/votes, validates checksums and contiguous sequence coverage, and successfully rebuilds the session in read-only mode; or
+- A cloud recovery drill downloads the manifest/events/private Tribunal state/votes, validates checksums and contiguous sequence coverage, and successfully rebuilds the session in read-only mode; or
 - The operator downloads a JSON export, re-imports that selected file into the verification screen, and the app validates its checksum, content snapshot, event transactions, vote set, and projections.
 
 A browser download notification alone is not proof. Purge requires the operator to type the session name and confirm a second destructive-action prompt.
@@ -710,7 +728,7 @@ A browser download notification alone is not proof. Purge requires the operator 
 
 ### 15.6 `PrivateVoteLedger`
 
-**Responsibility:** Hold the sole pending private Tribunal offer, replace it atomically with an unlinkable final vote, enqueue the private half of a Tribunal cloud commit, and derive aggregates.  
+**Responsibility:** Hold the sole pending private Tribunal offer, private revision, repetition window, and per-question exposure counters; replace a completed pending ballot atomically with an unlinkable final vote; enqueue the private half of every Tribunal cloud commit; and derive aggregates.  
 **Inputs:** Validated private question slots and selected option after transient nickname disposal.  
 **Outputs:** Pending private offer, durable privacy record, outbox record, and aggregates.  
 **Does not:** Accept or expose nickname, round ID, timestamp, installation ID, journal sequence, interaction event ID, or cross-ledger correlation key.
@@ -738,7 +756,7 @@ A browser download notification alone is not proof. Purge requires the operator 
 
 ### 15.10 `ExportService`
 
-**Responsibility:** Generate versioned JSON and domain CSV exports, shuffle unlinkable votes, and verify a re-imported backup before purge.  
+**Responsibility:** Generate versioned JSON and domain CSV exports, shuffle directly unlinked votes, and verify a re-imported backup before purge.  
 **Inputs:** Durable journal, private vote ledger, pinned content snapshot, and materialized state.  
 **Outputs:** Downloadable files, checksums, and re-import integrity result.  
 **Does not:** Mutate event state.
@@ -781,7 +799,8 @@ A browser download notification alone is not proof. Purge requires the operator 
 - Every category supports refusal and deterministic return/end behavior.
 - Tribunal vote records reject nickname, timestamp, installation ID, sequence, and participant round ID.
 - Tribunal ordered events reject question ID, selected option, vote ID, and cross-ledger keys.
-- A privacy-join test attempts to correlate the complete exported journal and shuffled raw vote set through every shared field and content occurrence; no timed or nicknamed round may be recoverable.
+- A privacy-join test attempts to correlate the complete exported journal, private state, and shuffled raw vote set through shared fields; it must find no direct shared identifier/key and no persisted nickname. The test documents, rather than claims to eliminate, small-sample/cardinality inference.
+- Private Tribunal counters and recent-question windows rebuild exactly after offer preparation, slot reveal/refusal, Legacy detour, abandonment, and completed voting.
 - Event IDs and cloud deduplication.
 - Complete multi-event transaction acceptance/rejection.
 - Main-journal sequence and gap detection.
@@ -812,6 +831,7 @@ A browser download notification alone is not proof. Purge requires the operator 
 - Restore the full acknowledged session onto an empty replacement client from the recovery kit.
 - Simulate crash/transaction abort immediately before and after private-offer preparation and before/after the atomic vote+journal+outbox commit; recovery must show either the complete previous state or complete next state, never a partial vote.
 - Simulate crash after local Tribunal commit but before cloud acknowledgment; `POST /tribunal-commits` must restore exact-once generic event and vote counts through `eventId`/`voteId`.
+- After cloud acknowledgment, simulate device loss following offer preparation, each slot refusal, a Legacy detour, all-card abandonment, and completed voting; restore the exact pending offer/private counters/repetition window or final aggregate as appropriate.
 - Detect missing sequence, broken transaction, changed content digest, and checksum mismatch.
 - Restore a session after deploying a newer app build using both a tested migration path and the immutable historical-build fallback.
 - Open a second tab/window and verify that it cannot write or violate Legacy state.
@@ -858,7 +878,7 @@ The product is ready for the event when:
 - Offline rounds survive reload and later synchronize exactly once.
 - An acknowledged session restores on an empty client with matching checksums and aggregates.
 - The full event history exports successfully.
-- Tribunal exports contain no nickname, timestamp, installation, sequence, round link, or stable serialization order.
+- Raw Tribunal vote exports contain no nickname, timestamp, installation, journal sequence, round link, or stable vote serialization order. The private state may retain only the bounded question-recency window needed by selection logic.
 - No white-on-white or otherwise failing contrast state remains.
 - Measured touch, timing, and frame-performance thresholds pass on the event iPad.
 - A rehearsal operator can complete ordinary rounds without developer assistance.
