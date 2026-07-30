@@ -18,7 +18,7 @@ The experience must be understandable without prior instructions, survive interm
 3. **The party is the game board.** Most activities move guests away from the screen and toward other people.
 4. **Consent is part of the mechanic.** Alcohol, media, touch, embarrassment, and interaction with third parties always have safe alternatives or opt-outs.
 5. **No single copy of important data.** Events are written locally first, synchronized to cloud backup, and exportable.
-6. **No unnecessary identity.** A nickname is optional. Tribunal votes are stored in a separate unlinkable vote ledger and never share a round ID, nickname, timestamp, installation ID, or journal order with participant activity.
+6. **No unnecessary identity.** A nickname is optional. Tribunal questions and votes are stored in a separate unlinkable ledger. The ordered journal contains only generic Tribunal lifecycle events and never stores the selected question ID, answer, vote ID, nickname, or a shared correlation key.
 7. **Fast recovery.** Reloads, connectivity loss, and rejected challenges must not break the party flow.
 
 ## 3. Scope
@@ -172,26 +172,36 @@ Every durable command follows one boundary:
 
 1. The UI submits a command to `DomainCoordinator`.
 2. Pure domain components decide one event or an atomic event batch.
-3. `EventJournal` commits the events and sync-outbox entries in one IndexedDB transaction.
-4. Only after the transaction succeeds may the UI enter the next semantic state.
+3. `DomainCoordinator` opens one IndexedDB transaction spanning the interaction journal, private vote ledger when applicable, projections, and their outboxes.
+4. The transaction commits every record or none. Ordinary commands touch only the interaction stores; Tribunal commands may touch both ledgers without persisting a shared correlation key.
+5. Only after the transaction succeeds may the UI enter the next semantic state.
 
 | Current state | Command | Durable result | Next/recovery state |
 |---|---|---|---|
 | Idle | Start round | `round_started` without nickname | Identification |
 | Identification | Enter nickname or anonymous | Nickname remains transient; no identity event is written yet | Spin |
-| Spin | Complete spin | Atomic `wheel_spun`, `category_revealed`, `upgrade_applied` | Quiz subject or card generation |
+| Spin | Complete spin | Atomic `wheel_spun`, `category_revealed`, `upgrade_applied`; transient nickname is immediately discarded if category is Tribunal | Quiz subject or offer generation |
 | Quiz subject | Choose Franco/Lustri/Ambos | Atomic `quiz_subject_selected`, `cards_presented`; nickname may now be attached to non-Tribunal round events | Card selection |
-| Non-Quiz category | Generate offer | `cards_presented` | Card selection |
-| Card selection | Select visible or Legacy card | `card_selected` | Activity/reveal |
-| Activity | Refuse | `activity_refused`; selected card disabled for this round | Card selection or neutral end |
+| Mission/Prize category | Generate offer | `cards_presented` with two content IDs | Card selection |
+| Tribunal category | Generate offer | Generic `tribunal_offer_prepared` plus one private pending-offer record containing the two question IDs; no shared identifier | Card selection |
+| Card selection | Select ordinary visible or Legacy card | `card_selected` | Activity/reveal |
+| Tribunal card selection | Select visible Tribunal slot | Generic `tribunal_card_selected` with slot only; private pending offer marks the slot selected in the same local transaction | Tribunal ballot |
+| Tribunal ballot | Cast vote | Private vote + vote outbox, generic `tribunal_resolved`, any `superprize_resolved`, and event outbox in one local transaction | Celebration |
+| Category activity | Refuse | `activity_refused`; selected card/slot disabled | Card selection, or `round_abandoned(reason=all_cards_refused)` plus neutral celebration |
+| Legacy activity | Refuse | `legacy_refused`; Legacy card disabled for this round | Visible-card selection, or `round_abandoned(reason=all_cards_refused)` plus neutral celebration |
 | Activity | Submit answer/action | Category result event | Validation or celebration |
 | Validation | Operator confirms/rejects | Category-specific resolved event or `activity_refused` | Celebration or card selection |
 | Legacy activity | Operator confirms completion | `legacy_completed` | Legacy successor pending |
 | Legacy successor pending | Approve successor | Atomic archive-old/activate-new batch | Celebration |
-| Any active round | Operator ends round | `round_abandoned` with reason | Idle |
+| Active round except Legacy successor pending | Operator ends round | `round_abandoned` with reason | Idle |
+| Legacy successor pending | Operator recovery/end request | Operator must activate a safe system successor; atomic `legacy_successor_approved` and `round_abandoned`/`round_completed` | Idle |
 | Celebration | Finish | `round_completed`; transient nickname cleared | Idle |
 
 Reload recovery replays committed events and returns to the next state in this table. Uncommitted visual animation state is discarded.
+
+`legacy_refused` is the only refusal event for a revealed Legacy card; `activity_refused` is the only refusal event for category cards. If a refusal disables the last available card, the same event transaction also appends `round_abandoned` with `reasonCode=all_cards_refused`.
+
+The operator may replace an active Legacy only from Idle, with no presented offer referencing that challenge. If a round has already presented it, the operator must first abandon that round, return to Idle, and then replace the Legacy. `LEGACY_SUCCESSOR_PENDING` has no active challenge to replace; it must be resolved by successor activation.
 
 ## 7. Wheel Categories
 
@@ -357,6 +367,11 @@ Before a content version can run:
 - Quiz questions have a valid subject, answer set, correct answer, explanation, and resolvable `failureMissionId`.
 - Every alcohol-related mission has a non-alcoholic equivalent.
 - Every media mission declares a recipient and operator validation.
+- Every alcohol-bearing instant prize references an equal-tier non-alcoholic alternative.
+- Every Superprize modifier declares whether it adds alcohol, media, or additional guests.
+- An alcohol-bearing modifier references an equal-tier non-alcoholic alternative.
+- A media-bearing modifier declares recipient, operator validation, and third-party consent copy.
+- A modifier involving additional guests declares consent instructions and a refusal-safe fallback that preserves the underlying activity.
 - Tribunal options are non-empty and valid for the question.
 - Legacy seed and suggestions pass the same safety schema as missions.
 - There are at least two distinct eligible items for Missão and Prêmio Instantâneo.
@@ -376,15 +391,20 @@ If validation fails, the app stays in operator setup mode and lists specific err
 - If fewer than two eligible unseen items remain, the engine relaxes exclusions oldest-first until two distinct items are available.
 - If two distinct eligible items still do not exist, content validation has failed and live mode remains blocked.
 - A category cannot be selected more than twice consecutively while another enabled category has positive weight.
-- The selected content IDs and eligibility inputs are committed in `cards_presented`; reload never redraws an offer.
+- Non-Tribunal selected content IDs and eligibility inputs are committed in `cards_presented`. Tribunal question IDs are committed only in the private pending offer. Reload never redraws either offer.
 
 ### 11.4 Party-session content pinning
 
-- Starting a real party session pins the validated content semantic version and SHA-256 digest.
+- Every deployed immutable client build has an `appBuildId`, event-schema version, and permanent `/builds/{appBuildId}/` URL.
+- Starting a real party session pins `appBuildId`, event-schema version, validated content semantic version, and content SHA-256 digest.
 - The complete validated content snapshot is stored locally and uploaded with the cloud session manifest.
+- The cloud manifest stores the immutable build URL and build-asset manifest. Hosted build assets must be retained until the last referencing cloud session is explicitly deleted.
 - A service-worker update may download in the background but cannot activate a new app shell or content package while a party session is open.
-- Reload and recovery always use the pinned snapshot.
+- Reload uses the pinned client build and content snapshot.
+- Recovery uses the current client only if it declares and passes deterministic migrations from the pinned event-schema version. Otherwise it loads the immutable historical build.
+- Migrations produce a replay projection without rewriting original event/vote records, and each supported source version has fixture-based checksum tests.
 - If the pinned snapshot is missing locally, live mode is blocked until the exact digest is restored from cloud backup or a verified JSON export.
+- If neither a compatible current client nor the immutable historical build is available, recovery remains blocked; release acceptance prohibits deployment in that state.
 - Content changes require closing the current party session and starting a new one with a new session ID.
 
 ## 12. Data Architecture
@@ -418,14 +438,15 @@ The client synchronizes to a session-scoped API backed by a durable database.
 
 Contract:
 
-- `POST /sessions` creates a party session from its pinned content version, digest, and content snapshot.
+- `POST /sessions` creates a party session from its pinned `appBuildId`, event-schema version, build manifest URL, content version, digest, and content snapshot.
 - Session creation returns a scoped write token and a high-entropy recovery secret shown once. The operator downloads a recovery kit containing the session ID and secret.
 - `POST /events` accepts complete atomic batches of ordered, versioned interaction records.
-- `POST /votes` accepts privacy-ledger records separately from interaction events.
+- `POST /tribunal-commits` atomically accepts generic ordered Tribunal lifecycle events and one privacy-ledger vote while storing them without an exported join key.
 - `GET /recovery-manifest` returns sequence coverage, vote count, content digest, and checksums.
 - `GET /events` and `GET /votes` restore acknowledged data when authenticated with the recovery secret.
 - `GET /export` produces a server-side recovery export.
 - Uses `eventId` as the idempotency key.
+- Uses `voteId` as the separate private-vote idempotency key.
 - Treats duplicate event IDs as successful no-ops.
 - Accepts or rejects a multi-event transaction as a complete unit.
 - Returns acknowledged IDs, contiguous sequence coverage, and checksums.
@@ -450,6 +471,8 @@ Every interaction-journal record contains:
 - `partySessionId`
 - Monotonic `sessionSequence`
 - `occurredAt`
+- `appBuildId`
+- `eventSchemaVersion`
 - `contentVersion`
 - `contentDigest`
 - `commandId`
@@ -471,9 +494,12 @@ Normative payloads:
 | `category_revealed` | `roundId`, `categoryId` |
 | `upgrade_applied` | `roundId`, `tier`, `rarityDraw`, optional `modifierId` |
 | `quiz_subject_selected` | `roundId`, `subject` |
-| `cards_presented` | `roundId`, `categoryId`, exactly two `visibleContentIds`, `legacyChallengeId`, `eligiblePoolDigest` |
-| `card_selected` | `roundId`, `cardKind`, `contentId` |
-| `activity_refused` | `roundId`, `contentId`, `reasonCode` |
+| `cards_presented` | Non-Tribunal only: `roundId`, `categoryId`, exactly two `visibleContentIds`, `legacyChallengeId`, `eligiblePoolDigest` |
+| `card_selected` | Non-Tribunal visible card or any Legacy card: `roundId`, `cardKind`, `contentId` |
+| `tribunal_offer_prepared` | `roundId`, `visibleSlotCount=2`, `legacyChallengeId`; no question/content IDs |
+| `tribunal_card_selected` | `roundId`, visible `slotIndex`; no question/content ID |
+| `tribunal_resolved` | `roundId`, `status`; no question, option, vote, or private-ledger ID |
+| `activity_refused` | `roundId`, `cardKind`, `reasonCode`, and either non-Tribunal `contentId` or Tribunal `slotIndex` |
 | `quiz_answered` | `roundId`, `questionId`, `subject`, `selectedAnswerId`, `isCorrect`, optional `failureMissionId` |
 | `mission_resolved` | `roundId`, `missionId`, `status`, `validationMode`, `operatorConfirmed`, `mediaRequired`, optional `recipientId` |
 | `instant_prize_announced` | `roundId`, `prizeId` |
@@ -495,35 +521,47 @@ Normative enumerations:
 - `cardKind`: `category` or `legacy`.
 - Activity `status`: `completed`, `refused`, `rejected`, or `substituted`.
 - Successor `source`: `system_suggestion` or `custom`.
-- `reasonCode`: `participant_declined`, `operator_rejected`, `consent_missing`, `whatsapp_unconfirmed`, `prize_unavailable`, `invalid_active_challenge`, `operator_emergency`, or `technical_failure`.
+- `reasonCode`: `participant_declined`, `all_cards_refused`, `operator_rejected`, `consent_missing`, `whatsapp_unconfirmed`, `prize_unavailable`, `invalid_active_challenge`, `operator_emergency`, or `technical_failure`.
 - Category IDs: `quiz`, `mission`, `tribunal`, or `instant_prize`.
 
 Unknown enum values are a schema rejection, not silently coerced.
 
 ### 12.4 Tribunal anonymity
 
-Tribunal votes do not enter the interaction journal.
+Tribunal questions and votes do not enter the interaction journal.
 
-Each private vote record contains only:
+While a Tribunal round is active, the private ledger may hold exactly one pending offer containing:
+
+- Two question IDs keyed only by generic slot A/B.
+- Optional selected slot.
+- Pinned content version and digest.
+
+The pending offer contains no round ID, timestamp, installation ID, journal sequence, nickname, interaction event ID, or correlation key. Because the writer lease permits only one active round, recovery can resume the sole pending private offer alongside the generic Tribunal state without a stored join field.
+
+If the participant temporarily selects the Legacy card, the pending Tribunal offer remains so a Legacy refusal can return to the exact same two slots. Completing the Legacy, abandoning the round, or refusing all cards deletes the pending private offer in the same local transaction as the corresponding generic journal event.
+
+When a vote is cast, the same IndexedDB transaction replaces the pending offer with a final private vote containing only:
 
 - Random `voteId`.
 - `questionId`.
 - `selectedOptionId`.
 - Pinned `contentVersion` and `contentDigest`.
 
-It does not contain nickname, round ID, timestamp, journal sequence, installation ID, or interaction event ID. The session-scoped vote endpoint associates it with the authenticated party session without copying timing or installation metadata into product data. Infrastructure receipt timestamps are not available in the product results or exports.
+The final vote contains no slot, nickname, round ID, timestamp, journal sequence, installation ID, interaction event ID, or correlation key. The ordered journal's matching `tribunal_resolved` contains none of the private fields. The session-scoped endpoint associates the vote with the authenticated party session without copying timing or installation metadata into product data. Infrastructure receipt timestamps are not available in product results or exports.
 
-The local vote export shuffles records before serialization, and the UI exposes only per-question aggregates. This provides product-level unlinkability between a vote and a participant; it is not intended as adversarial anonymity against the cloud infrastructure operator.
+The local vote export shuffles records before serialization, and the UI exposes only per-question aggregates. Because no question ID occurs in the ordered Tribunal lifecycle events, raw exports cannot join a selected question back to a timed round. This provides product-level unlinkability between a vote and a participant; it is not intended as adversarial anonymity against the cloud infrastructure operator.
 
 ### 12.5 Synchronization
 
 - Domain-event batches, projection changes, sequence allocation, and outbox entries commit atomically in one IndexedDB transaction.
+- Casting a Tribunal vote atomically writes the final private vote and vote outbox, deletes the pending private offer, and appends generic `tribunal_resolved` plus any generic `superprize_resolved` to the interaction journal/outbox.
 - Cloud synchronization runs asynchronously.
 - Network errors, timeouts, HTTP 429, and HTTP 5xx remain pending and retry with bounded exponential backoff.
 - HTTP 401/403 pauses synchronization and requires write-token rotation through the recovery secret.
 - Schema/version conflicts pause live mode until the pinned client/content pair is restored.
 - Malformed or permanently rejected records move to a visible quarantine queue and do not retry forever. A quarantined record blocks “safe backup” status until the operator exports diagnostics or repairs/replaces the session from recovery.
 - Partial acknowledgments are allowed only between complete transactions, never inside one.
+- Tribunal cross-ledger commits use `POST /tribunal-commits`, which accepts the generic journal transaction and private vote atomically, deduplicates the two namespaces by `eventId` and `voteId`, and acknowledges both or neither. The database stores no exported join key between them.
 - The operator console displays acknowledged, pending, and quarantined counts separately for events and votes.
 - Closing or reloading the app does not discard the outbox.
 - Cloud acknowledgment never deletes the local journal during the event.
@@ -533,12 +571,14 @@ The local vote export shuffles records before serialization, and the UI exposes 
 On a replacement installation:
 
 1. The operator imports the recovery kit.
-2. The client downloads the manifest, pinned content snapshot, ordered event transactions, and private votes.
-3. It verifies content and data checksums, transaction completeness, and contiguous sequence coverage.
-4. It rebuilds projections by replaying the event journal.
-5. It recomputes Tribunal aggregates from the shuffled private-vote set.
-6. It compares rebuilt checksums with the recovery manifest.
-7. Only after a match does it acquire the writer lease, continue `sessionSequence` from the acknowledged maximum plus one, and rotate the write token.
+2. The client downloads the manifest and verifies `appBuildId`, event-schema compatibility, immutable build availability, and content digest.
+3. It continues in the current client only after tested migrations pass; otherwise it transfers recovery to the immutable historical build.
+4. The compatible client downloads the pinned content snapshot, ordered event transactions, and private votes.
+5. It verifies content/data checksums, transaction completeness, and contiguous sequence coverage.
+6. It rebuilds projections by replaying original records through any required non-destructive migrations.
+7. It recomputes Tribunal aggregates from the shuffled private-vote set.
+8. It compares rebuilt checksums with the recovery manifest.
+9. Only after a match does it acquire the writer lease, continue `sessionSequence` from the acknowledged maximum plus one, and rotate the write token.
 
 Cloud recovery restores all acknowledged records. The console must state plainly that locally pending records cannot survive physical loss of the iPad until they have synchronized or been exported.
 
@@ -549,9 +589,9 @@ The console is hidden from the participant flow and protected by an event PIN. T
 Capabilities:
 
 - Readiness checks: content validity, writer lease, local storage, persistent-mode status, cloud create/write/read recovery test, and pinned content version.
-- View active round and recover or end it.
+- View an active round and recover or end it, except that `LEGACY_SUCCESSOR_PENDING` must activate a safe successor before leaving the state.
 - Approve or reject custom Legacy challenges.
-- Replace the active Legacy challenge with a logged reason.
+- Replace the active Legacy challenge with a logged reason only from Idle and only when no presented offer references it.
 - Resolve a participant-abandoned `LEGACY_SUCCESSOR_PENDING` state with a safe system suggestion.
 - View separate event/vote sync status and retry synchronization.
 - Inspect quarantined records and rotate a rejected write token through the recovery kit.
@@ -580,6 +620,7 @@ Capabilities:
 Contains:
 
 - Export schema version.
+- Pinned `appBuildId`, event-schema version, and immutable build manifest URL.
 - Content version.
 - Content digest and pinned content snapshot.
 - Full ordered interaction event journal with transaction boundaries.
@@ -627,7 +668,7 @@ A browser download notification alone is not proof. Purge requires the operator 
 
 ### 15.0 `DomainCoordinator`
 
-**Responsibility:** Own the command transaction boundary: load current projections, call pure domain deciders, validate the resulting event batch, and ask `EventJournal` to commit events/projections/outbox atomically.  
+**Responsibility:** Own the command transaction boundary: load current projections, call pure domain deciders, validate the result, and atomically commit all affected interaction, private-vote, projection, and outbox stores.  
 **Inputs:** UI/operator commands and current durable state.  
 **Outputs:** Committed semantic state or an explicit failure without state change.  
 **Does not:** Select content itself, render UI, or transport cloud data.
@@ -669,22 +710,22 @@ A browser download notification alone is not proof. Purge requires the operator 
 
 ### 15.6 `PrivateVoteLedger`
 
-**Responsibility:** Commit unlinkable Tribunal votes and their separate cloud outbox without interaction-journal fields.  
-**Inputs:** Validated question and selected option after transient nickname disposal.  
-**Outputs:** Durable privacy record and aggregates.  
-**Does not:** Accept nickname, round ID, timestamp, installation ID, or journal sequence.
+**Responsibility:** Hold the sole pending private Tribunal offer, replace it atomically with an unlinkable final vote, enqueue the private half of a Tribunal cloud commit, and derive aggregates.  
+**Inputs:** Validated private question slots and selected option after transient nickname disposal.  
+**Outputs:** Pending private offer, durable privacy record, outbox record, and aggregates.  
+**Does not:** Accept or expose nickname, round ID, timestamp, installation ID, journal sequence, interaction event ID, or cross-ledger correlation key.
 
 ### 15.7 `SyncOutbox`
 
-**Responsibility:** Transport complete event transactions and separate private votes, classify temporary/permanent errors, retry safely, quarantine poison records, and record acknowledgments.  
+**Responsibility:** Transport complete event transactions, atomic cross-ledger Tribunal commits, and private votes; classify temporary/permanent errors, retry safely, quarantine poison records, and record acknowledgments.  
 **Inputs:** Event/vote outboxes and cloud responses.  
 **Outputs:** Acknowledged, pending, and quarantined status.  
 **Does not:** Block ordinary play while offline.
 
 ### 15.8 `CloudRecoveryClient`
 
-**Responsibility:** Create/seal sessions, manage scoped credentials, download recovery data, validate coverage/checksums, and rebuild a read-only restored session.  
-**Inputs:** Recovery kit, cloud manifest, events, votes, and pinned content.  
+**Responsibility:** Create/seal sessions, manage scoped credentials, verify/load the compatible pinned app build, download recovery data, validate coverage/checksums, and rebuild a read-only restored session.  
+**Inputs:** Recovery kit, cloud/build manifests, events, votes, pinned content, and deterministic schema migrations.  
 **Outputs:** Verified recovery projection or explicit integrity failure.  
 **Does not:** Invent missing events or make domain decisions.
 
@@ -714,10 +755,13 @@ A browser download notification alone is not proof. Purge requires the operator 
 - **Persistent storage denied:** Block live mode unless cloud recovery self-tests pass and the operator accepts the explicit risk override.
 - **Invalid content:** Block live mode and list exact content errors.
 - **App/content update mid-session:** Keep using the pinned cached shell/content; activate updates only after session close.
+- **Historical build recovery:** Use a tested migration or the immutable pinned build; if neither validates, block recovery rather than rewriting original records.
 - **Inappropriate custom Legacy:** Reject without replacing the active challenge.
 - **Impossible active Legacy:** Operator replaces it and supplies a logged reason.
+- **Legacy replacement while referenced:** Reject the command until the presented round is durably abandoned and the app is Idle.
 - **Participant leaves during Legacy succession:** Keep new rounds blocked and require the operator to activate a safe system suggestion.
 - **Participant refusal:** Return to allowed alternatives without a public penalty.
+- **Crash during Tribunal:** The single local cross-store transaction leaves either the previous pending ballot or the complete vote plus generic resolved event; partial private/main state is impossible.
 - **WhatsApp delivery not confirmed:** Keep the mission unresolved or allow operator-authorized refusal.
 - **Physical prize unavailable:** Operator substitutes an equivalent; inventory remains out of scope.
 - **Animation interruption:** Continue from the next semantic state; animation is never the source of truth.
@@ -736,6 +780,8 @@ A browser download notification alone is not proof. Purge requires the operator 
 - Quiz cards bind only after subject choice and always reference a valid failure mission.
 - Every category supports refusal and deterministic return/end behavior.
 - Tribunal vote records reject nickname, timestamp, installation ID, sequence, and participant round ID.
+- Tribunal ordered events reject question ID, selected option, vote ID, and cross-ledger keys.
+- A privacy-join test attempts to correlate the complete exported journal and shuffled raw vote set through every shared field and content occurrence; no timed or nicknamed round may be recoverable.
 - Event IDs and cloud deduplication.
 - Complete multi-event transaction acceptance/rejection.
 - Main-journal sequence and gap detection.
@@ -750,6 +796,8 @@ A browser download notification alone is not proof. Purge requires the operator 
 - Refuse Legacy, then select a visible card.
 - Complete Legacy, reject one successor, approve another.
 - Complete Legacy, simulate participant departure, and recover through operator fallback.
+- Reject operator Legacy replacement while any live offer references it.
+- Verify that end-round from `LEGACY_SUCCESSOR_PENDING` must install a safe successor.
 - Reload at every durable state.
 - Operator emergency end-round.
 - Superprize variants.
@@ -762,7 +810,10 @@ A browser download notification alone is not proof. Purge requires the operator 
 - Simulate cloud timeouts, duplicate responses, and partial-batch acknowledgment.
 - Simulate 401/403 token rotation and permanent malformed-event quarantine.
 - Restore the full acknowledged session onto an empty replacement client from the recovery kit.
+- Simulate crash/transaction abort immediately before and after private-offer preparation and before/after the atomic vote+journal+outbox commit; recovery must show either the complete previous state or complete next state, never a partial vote.
+- Simulate crash after local Tribunal commit but before cloud acknowledgment; `POST /tribunal-commits` must restore exact-once generic event and vote counts through `eventId`/`voteId`.
 - Detect missing sequence, broken transaction, changed content digest, and checksum mismatch.
+- Restore a session after deploying a newer app build using both a tested migration path and the immutable historical-build fallback.
 - Open a second tab/window and verify that it cannot write or violate Legacy state.
 - Deny persistent storage and verify block/override policy.
 - Stage an app/content update and verify the open party remains pinned.
