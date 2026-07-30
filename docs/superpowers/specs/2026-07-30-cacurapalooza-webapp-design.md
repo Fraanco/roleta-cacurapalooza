@@ -292,13 +292,14 @@ The protected operator console exposes one on/off control for each of the four w
 - A saved change applies only to rounds started afterward. An active round continues with the enabled-category set pinned in its `round_started` event.
 - Disabled categories remain in the content package, history, results, and exports. Disabling never deletes prior data or resets repetition history.
 - “Disabled” applies to both direct wheel outcomes and indirect invocation of that category's activity content. A disabled category's Quiz questions, missions, Tribunal questions, or `instantPrizes` records cannot be selected as a fallback, combined activity, or modifier dependency.
-- Base `categoryWeights` are re-normalized across only the enabled categories. Disabled categories have zero effective probability.
+- Base `categoryWeights` form exact cumulative integer ranges across only the enabled categories. Disabled categories have zero effective probability.
 - The “no more than twice consecutively” category rule applies only when another enabled category has positive effective weight.
 - With exactly one enabled category, the wheel still performs its theatrical spin and visually repeats that category across its segments, then deterministically lands on it. No disabled category may flash as a possible result.
 - The two visible cards come from the selected enabled category. The hidden Desafio Legado remains the third card and is not controlled by these category toggles.
 - Superprize remains a modifier, not a category, and follows its existing probability and eligibility rules.
 - Desafio Legado is the deliberate exception: it is a transversal hidden option, not a wheel category, and remains available even if its authored challenge resembles a mission.
 - A category cannot be enabled if the pinned content snapshot does not satisfy that category's live-content requirements; the save action shows the exact validation error.
+- Every category has a validated solo-safe Superprize modifier, so dependency filtering can never make a non-empty category subset unsavable.
 
 The initial party-session configuration enables all four valid categories at `configurationRevision=1`. The operator may save a narrower set during setup before the first round.
 
@@ -409,7 +410,7 @@ Before a content version can run:
 - There are at least two distinct eligible items for Missão and Prêmio Instantâneo.
 - There are at least two distinct eligible Quiz questions for each of Franco, Lustri, and Ambos.
 - Tribunal has at least two eligible questions; cards may tease question themes, but the selected question remains hidden until the card is chosen.
-- Every permitted runtime enabled-category set has at least one eligible Superprize modifier for each possible selected category when the configured Superprize probability is greater than zero; otherwise that set cannot be saved.
+- When Superprize probability is greater than zero, every category has at least one solo-safe eligible modifier whose `requiredCategoryIds` is empty or contains only its own base category. Therefore every non-empty enabled-category subset retains an eligible modifier for each possible selected category.
 - Superprize probability is between 0% and 20%, inclusive.
 - Category weights are positive safe integers no greater than 1,000,000. Selection uses cumulative integer weights rather than floating-point normalization.
 - References between content items resolve.
@@ -659,7 +660,7 @@ The console is hidden from the participant flow and protected by an event PIN. T
 Capabilities:
 
 - Readiness checks: content validity, writer lease, local storage, persistent-mode status, cloud create/write/read recovery test, and pinned content version.
-- While the session is open and writable, view all four wheel categories, toggle any subset, preview effective normalized weights and dependency consequences, and save a non-empty valid enabled set for subsequent rounds.
+- While the session is open and writable, view all four wheel categories, toggle any subset, preview exact integer-weight ratios/ranges and dependency consequences, and save a non-empty valid enabled set for subsequent rounds.
 - Make single-category mode explicit in the save confirmation while keeping the theatrical wheel and Desafio Legado behavior.
 - View an active round and recover or end it, except that `LEGACY_SUCCESSOR_PENDING` must activate a safe successor before leaving the state.
 - Approve or reject custom Legacy challenges.
@@ -702,6 +703,7 @@ Contains:
 - Materialized results.
 - Active and historical Legacy state.
 - Current category configuration and complete category-configuration change history.
+- Derived integer selection ranges and the modifier IDs excluded by category dependencies for each configuration revision.
 - Sync coverage, quarantine summary, and checksums.
 
 ### 14.3 CSV export
@@ -758,7 +760,7 @@ A browser download notification alone is not proof. Purge requires the operator 
 
 ### 15.2 `CategoryConfigurationService`
 
-**Responsibility:** Validate saved enabled-category sets and cross-category dependencies, enforce writable-session status, advance the configuration revision, and derive effective integer selection ranges without mutating immutable content.
+**Responsibility:** Validate saved enabled-category sets and cross-category dependencies, enforce writable-session status, advance the configuration revision, and derive exact integer selection ranges without mutating immutable content.
 
 **Inputs:** Party-session lifecycle/writer status, current configuration projection, proposed enabled category IDs, validated content/dependency capabilities, and base category weights.
 
@@ -867,13 +869,15 @@ A browser download notification alone is not proof. Purge requires the operator 
 
 - Category weighting and repetition window.
 - Reject an empty enabled-category set in both UI-facing validation and the domain layer.
-- Re-normalize weights exactly across enabled categories and give disabled categories zero effective probability.
+- Derive exact cumulative integer-weight ranges across enabled categories and give disabled categories zero effective probability.
 - Serialize category sets in canonical enum order and select through cumulative integer ranges; verify operator display rounding cannot alter a draw or checksum.
+- Test category-draw boundaries at `0`, each cumulative boundary minus one, each cumulative boundary itself, and `sumOfEnabledWeights - 1`.
 - Accept a valid single-category configuration and make category selection deterministic while preserving the recorded round configuration.
 - Advance configuration revisions by exactly one; reject stale previous sets or skipped revisions.
 - Preserve category history and repetition windows across disable/re-enable operations.
 - When Missão is disabled, an incorrect Quiz uses only its `failureCelebrationId`; when enabled, it uses the committed `failureMissionId`.
 - Exclude Júri Popular, combined-activity, and referenced-prize modifiers whenever any declared or derived category dependency is disabled.
+- Validate at least one solo-safe Superprize modifier per category and verify every non-empty category subset remains savable after dependency filtering.
 - Allow generic physical reward metadata without enabling Prêmio Instantâneo, but reject/reference-filter any `instantPrizes` content while that category is disabled.
 - Exactly two visible cards from the selected category.
 - Guaranteed Premium upgrade always produces the two-card benefit; Superprize draw and modifier never redraw on reload.
