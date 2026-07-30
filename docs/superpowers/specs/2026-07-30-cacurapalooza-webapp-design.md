@@ -28,6 +28,7 @@ The experience must be understandable without prior instructions, survive interm
 - Optional nickname or anonymous play.
 - Temu-inspired spin-and-reveal cascade.
 - Four wheel categories: Quiz Cacura, Missão Cacura, Tribunal Cacura, and Prêmio Instantâneo.
+- Runtime category controls in the operator console, allowing any subset of the four wheel categories to be enabled, including a single-category mode.
 - Two visible cards from the selected category plus one always-available hidden Desafio Legado card.
 - Superprize modifier that can make any category rarer, longer, or collective.
 - Desafio Legado chain seeded with a system-authored first challenge.
@@ -101,6 +102,7 @@ Temu orange is an action and reward accent. It does not replace the event palett
 - Confirms mission completion and WhatsApp delivery when required.
 - Approves or rejects custom Legacy challenges.
 - Can recover, skip, or end a blocked round through the operator console.
+- Can enable or disable wheel categories for subsequent rounds, provided at least one remains enabled.
 - Distributes physical prizes without recording inventory.
 
 ### 5.3 Cacuras
@@ -135,7 +137,7 @@ flowchart LR
 3. **Spin**
    - The participant performs the primary touch gesture.
 4. **Category reveal**
-   - The wheel lands on one of the four categories.
+   - The wheel lands on one of the categories enabled in the configuration pinned when the round started.
 5. **Guaranteed upgrade**
    - The internal base outcome would expose one category activity.
    - The guaranteed Premium upgrade has a concrete benefit: it exposes two distinct visible activity cards instead of one.
@@ -178,7 +180,8 @@ Every durable command follows one boundary:
 
 | Current state | Command | Durable result | Next/recovery state |
 |---|---|---|---|
-| Idle | Start round | `round_started` without nickname | Identification |
+| Any state with operator console access | Save category availability | `category_availability_changed`; any active round retains its pinned revision | Same participant state |
+| Idle | Start round | `round_started` without nickname, pinning the current category-configuration revision and enabled category IDs | Identification |
 | Identification | Enter nickname or anonymous | Nickname remains transient; no identity event is written yet | Spin |
 | Spin | Complete spin | Atomic `wheel_spun`, `category_revealed`, `upgrade_applied`; transient nickname is immediately discarded if category is Tribunal | Quiz subject or offer generation |
 | Quiz subject | Choose Franco/Lustri/Ambos | Atomic `quiz_subject_selected`, `cards_presented`; nickname may now be attached to non-Tribunal round events | Card selection |
@@ -202,6 +205,8 @@ Reload recovery replays committed events and returns to the next state in this t
 `legacy_refused` is the only refusal event for a revealed Legacy card; `activity_refused` is the only refusal event for category cards. If a refusal disables the last available card, the same event transaction also appends `round_abandoned` with `reasonCode=all_cards_refused`.
 
 The operator may replace an active Legacy only from Idle, with no presented offer referencing that challenge. If a round has already presented it, the operator must first abandon that round, return to Idle, and then replace the Legacy. `LEGACY_SUCCESSOR_PENDING` has no active challenge to replace; it must be resolved by successor activation.
+
+Category-availability changes never mutate a round already started. Each `round_started` event pins the current configuration revision and enabled-category set; later operator changes first affect the next round.
 
 ## 7. Wheel Categories
 
@@ -273,6 +278,24 @@ The two visible cards contain positive reward announcements such as:
 - Small event keepsake.
 
 The app records what it announced but does not track inventory or confirm delivery. The operator may substitute an equivalent reward in person.
+
+### 7.5 Runtime category availability
+
+The protected operator console exposes one on/off control for each of the four wheel categories.
+
+- At least one wheel category must remain enabled. The interface disables the final off control and the domain layer independently rejects an empty enabled set.
+- The operator reviews the resulting set and explicitly saves it; an unsaved toggle has no effect.
+- Saving creates a new monotonic `configurationRevision` and a durable `category_availability_changed` event.
+- A saved change applies only to rounds started afterward. An active round continues with the enabled-category set pinned in its `round_started` event.
+- Disabled categories remain in the content package, history, results, and exports. Disabling never deletes prior data or resets repetition history.
+- Base `categoryWeights` are re-normalized across only the enabled categories. Disabled categories have zero effective probability.
+- The “no more than twice consecutively” category rule applies only when another enabled category has positive effective weight.
+- With exactly one enabled category, the wheel still performs its theatrical spin and visually repeats that category across its segments, then deterministically lands on it. No disabled category may flash as a possible result.
+- The two visible cards come from the selected enabled category. The hidden Desafio Legado remains the third card and is not controlled by these category toggles.
+- Superprize remains a modifier, not a category, and follows its existing probability and eligibility rules.
+- A category cannot be enabled if the pinned content snapshot does not satisfy that category's live-content requirements; the save action shows the exact validation error.
+
+The initial party-session configuration enables all four valid categories at `configurationRevision=1`. The operator may save a narrower set during setup before the first round.
 
 ## 8. Superprize Modifier
 
@@ -381,6 +404,7 @@ Before a content version can run:
 - Superprize probability is between 0% and 20%, inclusive.
 - Category weights are positive and normalized by the engine.
 - References between content items resolve.
+- Any runtime enabled-category set contains at least one category and includes only categories that satisfy their category-specific live-content requirements.
 
 If validation fails, the app stays in operator setup mode and lists specific errors. Invalid content is never used in a live round.
 
@@ -393,7 +417,17 @@ If validation fails, the app stays in operator setup mode and lists specific err
 - A category cannot be selected more than twice consecutively while another enabled category has positive weight.
 - Non-Tribunal selected content IDs and eligibility inputs are committed in `cards_presented`. Tribunal question IDs are committed only in the private pending offer. Reload never redraws either offer.
 
-### 11.4 Party-session content pinning
+### 11.4 Runtime configuration projection
+
+Category availability is party-session state, separate from the immutable content package.
+
+- The projection contains the monotonic `configurationRevision` and the non-empty `enabledCategoryIds` set.
+- Revision 1 is established in the session manifest and local setup state when the session is created.
+- Each saved change increments the revision exactly once and is reconstructed from `category_availability_changed` events.
+- Each round copies its revision and enabled set into `round_started`; replay therefore uses the historical configuration for that round even if the current configuration later changes.
+- The current projection and full configuration-change history synchronize and export with the ordinary interaction journal.
+
+### 11.5 Party-session content pinning
 
 - Every deployed immutable client build has an `appBuildId`, event-schema version, and permanent `/builds/{appBuildId}/` URL.
 - Starting a real party session pins `appBuildId`, event-schema version, validated content semantic version, and content SHA-256 digest.
@@ -417,7 +451,7 @@ It uses:
 
 - **IndexedDB event journal:** ordered, append-only non-Tribunal interaction records.
 - **IndexedDB private vote ledger:** directly unlinked Tribunal vote records in a separate object store.
-- **Materialized session state:** current round and active Legacy derived from the interaction journal; Tribunal repetition/coverage/vote projections derived from the private state and vote ledger.
+- **Materialized session state:** current category configuration, current round, and active Legacy derived from the interaction journal; Tribunal repetition/coverage/vote projections derived from the private state and vote ledger.
 - **Separate sync outboxes:** interaction-event and private-vote records awaiting cloud acknowledgment.
 - **Cache/service worker:** static app shell and versioned content package.
 - **Storage API:** requests persistent storage and reports whether persistence was granted.
@@ -438,7 +472,7 @@ The client synchronizes to a session-scoped API backed by a durable database.
 
 Contract:
 
-- `POST /sessions` creates a party session from its pinned `appBuildId`, event-schema version, build manifest URL, content version, digest, and content snapshot.
+- `POST /sessions` creates a party session from its pinned `appBuildId`, event-schema version, build manifest URL, content version, digest, content snapshot, and initial category configuration.
 - Session creation returns a scoped write token and a high-entropy recovery secret shown once. The operator downloads a recovery kit containing the session ID and secret.
 - `POST /events` accepts complete atomic batches of ordered, versioned interaction records.
 - `POST /tribunal-commits` atomically accepts generic ordered Tribunal lifecycle events plus the updated private Tribunal state and, when cast, one privacy-ledger vote. It stores them without an exported join key.
@@ -489,7 +523,8 @@ Normative payloads:
 
 | Event type | Required payload |
 |---|---|
-| `round_started` | `roundId` |
+| `category_availability_changed` | `configurationRevision`, non-empty `previousEnabledCategoryIds`, non-empty `enabledCategoryIds` |
+| `round_started` | `roundId`, `configurationRevision`, non-empty `enabledCategoryIds` |
 | `wheel_spun` | `roundId`, `categoryDraw` |
 | `category_revealed` | `roundId`, `categoryId` |
 | `upgrade_applied` | `roundId`, `tier`, `rarityDraw`, optional `modifierId` |
@@ -525,6 +560,8 @@ Normative enumerations:
 - Category IDs: `quiz`, `mission`, `tribunal`, or `instant_prize`.
 
 Unknown enum values are a schema rejection, not silently coerced.
+
+`configurationRevision` begins at 1. A `category_availability_changed` event must advance it by exactly one, and its `previousEnabledCategoryIds` must match the current projection. A mismatch rejects the complete command transaction.
 
 ### 12.4 Tribunal privacy model and recoverable private state
 
@@ -593,7 +630,7 @@ On a replacement installation:
 3. It continues in the current client only after tested migrations pass; otherwise it transfers recovery to the immutable historical build.
 4. The compatible client downloads the pinned content snapshot, ordered event transactions, current private Tribunal state, and private votes.
 5. It verifies content/data checksums, transaction completeness, and contiguous sequence coverage.
-6. It rebuilds projections by replaying original records through any required non-destructive migrations.
+6. It rebuilds the current category configuration and all other projections by replaying original records through any required non-destructive migrations.
 7. It validates the private revision/pending offer, restores the private repetition window, and recomputes Tribunal vote aggregates.
 8. It compares rebuilt checksums with the recovery manifest.
 9. Only after a match does it acquire the writer lease, continue `sessionSequence` from the acknowledged maximum plus one, and rotate the write token.
@@ -607,6 +644,8 @@ The console is hidden from the participant flow and protected by an event PIN. T
 Capabilities:
 
 - Readiness checks: content validity, writer lease, local storage, persistent-mode status, cloud create/write/read recovery test, and pinned content version.
+- View all four wheel categories, toggle any subset, preview effective normalized weights, and save a non-empty enabled set for subsequent rounds.
+- Make single-category mode explicit in the save confirmation while keeping the theatrical wheel and Desafio Legado behavior.
 - View an active round and recover or end it, except that `LEGACY_SUCCESSOR_PENDING` must activate a safe successor before leaving the state.
 - Approve or reject custom Legacy challenges.
 - Replace the active Legacy challenge with a logged reason only from Idle and only when no presented offer references it.
@@ -632,6 +671,7 @@ Capabilities:
 - Announced rewards and Superprizes.
 - Participation counts, including anonymous rounds and optional nickname summaries.
 - Content coverage: never offered, offered but never revealed, revealed/refused, and completed/voted counts as applicable.
+- Category-configuration history, including the revision used by each round.
 
 ### 14.2 JSON export
 
@@ -646,6 +686,7 @@ Contains:
 - Shuffled private vote records without timestamps or linkage metadata.
 - Materialized results.
 - Active and historical Legacy state.
+- Current category configuration and complete category-configuration change history.
 - Sync coverage, quarantine summary, and checksums.
 
 ### 14.3 CSV export
@@ -658,6 +699,7 @@ Produces separate files for:
 - Missions.
 - Legacy history.
 - Announced prizes and Superprizes.
+- Category-configuration changes.
 
 ### 14.4 Session close, reset, and local purge
 
@@ -699,63 +741,76 @@ A browser download notification alone is not proof. Purge requires the operator 
 **Outputs:** Validated query interface or explicit validation errors.  
 **Does not:** Store runtime state or select random outcomes.
 
-### 15.2 `CascadeEngine`
+### 15.2 `CategoryConfigurationService`
 
-**Responsibility:** Select a wheel category, prevent excessive repetition, apply upgrades/Superprizes, and generate two visible cards.  
-**Inputs:** Validated content, recent-content window, category weights.  
+**Responsibility:** Validate saved enabled-category sets, advance the configuration revision, and derive effective normalized weights without mutating immutable content.
+
+**Inputs:** Current configuration projection, proposed enabled category IDs, validated content capabilities, and base category weights.
+
+**Outputs:** A rejected command with exact reasons or one `category_availability_changed` decision and its next projection.
+
+**Does not:** Change an active round, delete history, select a category, or control Desafio Legado.
+
+### 15.3 `CascadeEngine`
+
+**Responsibility:** Select an enabled wheel category, prevent excessive repetition, apply upgrades/Superprizes, and generate two visible cards.
+
+**Inputs:** Validated content, round-pinned enabled category IDs, recent-content window, and effective category weights.
+
 **Outputs:** Immutable category/upgrade decision and, after any required Quiz subject choice, an immutable two-card offer.  
 **Does not:** Render UI, persist events, or mutate Legacy state.
 
-### 15.3 `RoundStateMachine`
+### 15.4 `RoundStateMachine`
 
 **Responsibility:** Enforce legal transitions from invitation through celebration.  
 **Inputs:** Participant actions, immutable round offer, validation results.  
 **Outputs:** Pure domain event decisions for a proposed command.  
 **Does not:** Own durable state, choose content, append events, or write directly to cloud.
 
-### 15.4 `LegacyChallengeService`
+### 15.5 `LegacyChallengeService`
 
 **Responsibility:** Purely decide Legacy reveal/refusal/completion/successor transitions and enforce the active-or-pending invariant.  
 **Inputs:** Completion validation, system suggestion, custom proposal, operator decision.  
 **Outputs:** Proposed Legacy event batches.  
 **Does not:** Own durable state, commit events, or moderate custom content automatically.
 
-### 15.5 `EventJournal`
+### 15.6 `EventJournal`
 
 **Responsibility:** Be the source of truth for non-Tribunal state; atomically assign session sequences, append complete event batches, update projections, and enqueue cloud records.  
 **Inputs:** Validated event batches from `DomainCoordinator`.  
 **Outputs:** Durable records, projections, replayed state, and commit result.  
 **Does not:** Decide game behavior.
 
-### 15.6 `PrivateVoteLedger`
+### 15.7 `PrivateVoteLedger`
 
 **Responsibility:** Hold the sole pending private Tribunal offer, private revision, repetition window, and per-question exposure counters; replace a completed pending ballot atomically with an unlinkable final vote; enqueue the private half of every Tribunal cloud commit; and derive aggregates.  
 **Inputs:** Validated private question slots and selected option after transient nickname disposal.  
 **Outputs:** Pending private offer, durable privacy record, outbox record, and aggregates.  
 **Does not:** Accept or expose nickname, round ID, timestamp, installation ID, journal sequence, interaction event ID, or cross-ledger correlation key.
 
-### 15.7 `SyncOutbox`
+### 15.8 `SyncOutbox`
 
 **Responsibility:** Transport complete event transactions, atomic cross-ledger Tribunal commits, and private votes; classify temporary/permanent errors, retry safely, quarantine poison records, and record acknowledgments.  
 **Inputs:** Event/vote outboxes and cloud responses.  
 **Outputs:** Acknowledged, pending, and quarantined status.  
 **Does not:** Block ordinary play while offline.
 
-### 15.8 `CloudRecoveryClient`
+### 15.9 `CloudRecoveryClient`
 
 **Responsibility:** Create/seal sessions, manage scoped credentials, verify/load the compatible pinned app build, download recovery data, validate coverage/checksums, and rebuild a read-only restored session.  
 **Inputs:** Recovery kit, cloud/build manifests, events, votes, pinned content, and deterministic schema migrations.  
 **Outputs:** Verified recovery projection or explicit integrity failure.  
 **Does not:** Invent missing events or make domain decisions.
 
-### 15.9 `OperatorConsole`
+### 15.10 `OperatorConsole`
 
 **Responsibility:** Expose safe operational commands and results behind a PIN.  
-**Inputs:** Materialized state and operator actions.  
+**Inputs:** Materialized state, current/effective category weights, and operator actions.
+
 **Outputs:** Approved domain commands, exports, and diagnostics.  
 **Does not:** Bypass durable event logging.
 
-### 15.10 `ExportService`
+### 15.11 `ExportService`
 
 **Responsibility:** Generate versioned JSON and domain CSV exports, shuffle directly unlinked votes, and verify a re-imported backup before purge.  
 **Inputs:** Durable journal, private vote ledger, pinned content snapshot, and materialized state.  
@@ -773,6 +828,9 @@ A browser download notification alone is not proof. Purge requires the operator 
 - **Concurrent tab/window:** Secondary context remains read-only. Expired-lease takeover requires operator confirmation and replay.
 - **Persistent storage denied:** Block live mode unless cloud recovery self-tests pass and the operator accepts the explicit risk override.
 - **Invalid content:** Block live mode and list exact content errors.
+- **Attempt to disable every category:** Reject the save without changing the current configuration and explain that at least one wheel category must remain enabled.
+- **Attempt to enable a category that is invalid in the pinned content:** Reject the save, preserve the prior configuration, and list the category-specific validation failures.
+- **Configuration saved during an active round:** Commit the new revision, keep the active round on its pinned revision, and apply the change only when the next round starts.
 - **App/content update mid-session:** Keep using the pinned cached shell/content; activate updates only after session close.
 - **Historical build recovery:** Use a tested migration or the immutable pinned build; if neither validates, block recovery rather than rewriting original records.
 - **Inappropriate custom Legacy:** Reject without replacing the active challenge.
@@ -791,6 +849,11 @@ A browser download notification alone is not proof. Purge requires the operator 
 ### 17.1 Unit and domain tests
 
 - Category weighting and repetition window.
+- Reject an empty enabled-category set in both UI-facing validation and the domain layer.
+- Re-normalize weights exactly across enabled categories and give disabled categories zero effective probability.
+- Accept a valid single-category configuration and make category selection deterministic while preserving the recorded round configuration.
+- Advance configuration revisions by exactly one; reject stale previous sets or skipped revisions.
+- Preserve category history and repetition windows across disable/re-enable operations.
 - Exactly two visible cards from the selected category.
 - Guaranteed Premium upgrade always produces the two-card benefit; Superprize draw and modifier never redraw on reload.
 - Exactly one active Legacy whenever rounds are available, or one blocking successor-pending sentinel.
@@ -812,6 +875,9 @@ A browser download notification alone is not proof. Purge requires the operator 
 ### 17.2 State-machine tests
 
 - Every allowed transition for all four categories.
+- Save category availability before a round and verify the next `round_started` pins it.
+- Save a different availability set during every durable active-round state and verify the current offer/outcome never changes while the next round uses the new revision.
+- Run complete rounds with each category as the sole enabled category; verify the wheel shows only that category while Desafio Legado remains selectable.
 - Refusal after Quiz, Missão, Tribunal, Prêmio, and Superprize.
 - Refuse Legacy, then select a visible card.
 - Complete Legacy, reject one successor, approve another.
@@ -839,6 +905,7 @@ A browser download notification alone is not proof. Purge requires the operator 
 - Deny persistent storage and verify block/override policy.
 - Stage an app/content update and verify the open party remains pinned.
 - Generate JSON/CSV while offline.
+- Restore historical rounds across multiple category-configuration revisions and reproduce each pinned category decision exactly.
 
 ### 17.4 iPad usability and performance tests
 
@@ -853,6 +920,7 @@ A browser download notification alone is not proof. Purge requires the operator 
 - Touch input produces visual acknowledgment within 100 ms at the 95th percentile.
 - Spin/reveal animation targets 60 frames per second and may not exceed five consecutive frames slower than 30 frames per second during rehearsal.
 - Normal spin-to-cards cascade completes within 20 seconds; each reveal is at most 8 seconds and exposes skip after 1 second.
+- Single-category wheel mode repeats only the enabled category label, remains legible in both orientations, and never visually offers a disabled result.
 - Keyboard entry for nickname and custom challenge.
 
 ### 17.5 Event rehearsal
@@ -862,13 +930,15 @@ Before the party:
 1. Install the PWA on the event iPad.
 2. Validate storage persistence and cloud connectivity.
 3. Run at least 20 simulated rounds covering every category.
-4. Complete at least three Legacy successions.
-5. Accumulate and verify Tribunal aggregates.
-6. Go offline for several rounds and confirm later synchronization.
-7. Restore the acknowledged session on an empty client using the recovery kit.
-8. Export JSON and all CSV files, then re-import JSON and verify checksums.
-9. Close, archive, start a new test session, and purge the old local copy only after backup proof.
-10. Start the real party session with the configured Legacy seed.
+4. Disable and re-enable every category, then run at least one round with only one category enabled.
+5. Change category availability during an active round and confirm that only the next round changes.
+6. Complete at least three Legacy successions.
+7. Accumulate and verify Tribunal aggregates.
+8. Go offline for several rounds and confirm later synchronization.
+9. Restore the acknowledged session on an empty client using the recovery kit.
+10. Export JSON and all CSV files, then re-import JSON and verify checksums.
+11. Close, archive, start a new test session, and purge the old local copy only after backup proof.
+12. Start the real party session with the configured Legacy seed and desired enabled categories.
 
 ### 17.6 Completion criteria
 
@@ -879,6 +949,7 @@ The product is ready for the event when:
 - Offline rounds survive reload and later synchronize exactly once.
 - An acknowledged session restores on an empty client with matching checksums and aggregates.
 - The full event history exports successfully.
+- The operator can leave any non-empty subset of wheel categories enabled, including one, without altering the current active round or losing historical data.
 - Raw Tribunal vote exports contain no nickname, timestamp, installation, journal sequence, round link, or stable vote serialization order. The private state may retain only the bounded question-recency window needed by selection logic.
 - No white-on-white or otherwise failing contrast state remains.
 - Measured touch, timing, and frame-performance thresholds pass on the event iPad.
