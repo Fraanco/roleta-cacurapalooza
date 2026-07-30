@@ -1,7 +1,7 @@
 # Cacurapalooza Webapp — Design Specification
 
 **Date:** 2026-07-30  
-**Status:** Approved design, pending user review of this written specification  
+**Status:** Approved by the user on 2026-07-30  
 **Primary device:** One roaming iPad, minimum iPad 8th generation (A12) running iPadOS 17/Safari 17 or later  
 **Event:** Cacurapalooza, a joint birthday party for Franco and Lustri
 
