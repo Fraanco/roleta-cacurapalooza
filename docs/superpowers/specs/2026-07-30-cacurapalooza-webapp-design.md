@@ -28,7 +28,7 @@ The experience must be understandable without prior instructions, survive interm
 - Optional nickname or anonymous play.
 - Temu-inspired spin-and-reveal cascade.
 - Four wheel categories: Quiz Cacura, Missão Cacura, Tribunal Cacura, and Prêmio Instantâneo.
-- Runtime category controls in the operator console, allowing any subset of the four wheel categories to be enabled, including a single-category mode.
+- Runtime category controls in the operator console, allowing any subset of the four wheel categories to be enabled, including a single-category mode, while suppressing disabled category content even when another flow could otherwise invoke it.
 - Two visible cards from the selected category plus one always-available hidden Desafio Legado card.
 - Superprize modifier that can make any category rarer, longer, or collective.
 - Desafio Legado chain seeded with a system-authored first challenge.
@@ -180,7 +180,7 @@ Every durable command follows one boundary:
 
 | Current state | Command | Durable result | Next/recovery state |
 |---|---|---|---|
-| Any state with operator console access | Save category availability | `category_availability_changed`; any active round retains its pinned revision | Same participant state |
+| Any participant state in an open, writable party session | Save category availability | `category_availability_changed`; any active round retains its pinned revision | Same participant state |
 | Idle | Start round | `round_started` without nickname, pinning the current category-configuration revision and enabled category IDs | Identification |
 | Identification | Enter nickname or anonymous | Nickname remains transient; no identity event is written yet | Spin |
 | Spin | Complete spin | Atomic `wheel_spun`, `category_revealed`, `upgrade_applied`; transient nickname is immediately discarded if category is Tribunal | Quiz subject or offer generation |
@@ -228,8 +228,9 @@ The engine then binds two distinct eligible question IDs for that subject to the
 **Incorrect answer**
 
 - Reveals the correct answer and explanation.
-- Starts the question's required `failureMissionId`, which references a validated Missão Cacura.
-- The failure mission follows the same consent, alternative, validation, refusal, and event rules as any other mission.
+- If Missão Cacura is enabled in the round-pinned configuration, starts the question's required `failureMissionId`, which references a validated Missão Cacura.
+- If Missão Cacura is disabled, uses the question's required `failureCelebrationId`: a short positive reveal/title with no mission, category activity, validation step, or penalty.
+- An invoked failure mission follows the same consent, alternative, validation, refusal, and event rules as any other mission.
 - Does not show a zero score or defeat state.
 
 ### 7.2 Missão Cacura
@@ -266,7 +267,7 @@ Tribunal is an individual, secret voting experience.
 - No partial result is shown during the party.
 - Aggregates are visible only in the protected results area.
 
-An occasional Superprize may create an in-person “Júri Popular,” but this live result is a separate mission and does not expose the secret Tribunal totals.
+An occasional Superprize may create an in-person “Júri Popular,” but this live result is a separate mission, is eligible only when Missão Cacura is enabled for the round, and does not expose the secret Tribunal totals.
 
 ### 7.4 Prêmio Instantâneo
 
@@ -279,6 +280,8 @@ The two visible cards contain positive reward announcements such as:
 
 The app records what it announced but does not track inventory or confirm delivery. The operator may substitute an equivalent reward in person.
 
+Disabling Prêmio Instantâneo suppresses its wheel outcome and all references to `instantPrizes` content. It does not suppress a generic sticker, shot/non-alcoholic equivalent, or keepsake used only as celebratory reward metadata by another enabled activity or Superprize.
+
 ### 7.5 Runtime category availability
 
 The protected operator console exposes one on/off control for each of the four wheel categories.
@@ -288,11 +291,13 @@ The protected operator console exposes one on/off control for each of the four w
 - Saving creates a new monotonic `configurationRevision` and a durable `category_availability_changed` event.
 - A saved change applies only to rounds started afterward. An active round continues with the enabled-category set pinned in its `round_started` event.
 - Disabled categories remain in the content package, history, results, and exports. Disabling never deletes prior data or resets repetition history.
+- “Disabled” applies to both direct wheel outcomes and indirect invocation of that category's activity content. A disabled category's Quiz questions, missions, Tribunal questions, or `instantPrizes` records cannot be selected as a fallback, combined activity, or modifier dependency.
 - Base `categoryWeights` are re-normalized across only the enabled categories. Disabled categories have zero effective probability.
 - The “no more than twice consecutively” category rule applies only when another enabled category has positive effective weight.
 - With exactly one enabled category, the wheel still performs its theatrical spin and visually repeats that category across its segments, then deterministically lands on it. No disabled category may flash as a possible result.
 - The two visible cards come from the selected enabled category. The hidden Desafio Legado remains the third card and is not controlled by these category toggles.
 - Superprize remains a modifier, not a category, and follows its existing probability and eligibility rules.
+- Desafio Legado is the deliberate exception: it is a transversal hidden option, not a wheel category, and remains available even if its authored challenge resembles a mission.
 - A category cannot be enabled if the pinned content snapshot does not satisfy that category's live-content requirements; the save action shows the exact validation error.
 
 The initial party-session configuration enables all four valid categories at `configurationRevision=1`. The operator may save a narrower set during setup before the first round.
@@ -305,7 +310,10 @@ Normative behavior:
 
 - Default probability is 8%; content may configure 0–20%.
 - The rarity draw and selected `modifierId` are committed in `upgrade_applied` before cards appear.
-- A modifier declares eligible categories, additional instructions, duration, validation mode, optional physical reward, and a refusal-safe fallback.
+- A modifier declares eligible categories, `requiredCategoryIds` for every category-content type it invokes, additional instructions, duration, validation mode, optional physical reward metadata, and a refusal-safe fallback.
+- A modifier is eligible only when its selected base category and every `requiredCategoryId` are enabled in the round-pinned configuration.
+- Combined activities declare every invoked content reference and its category dependency. They cannot silently invoke a disabled category.
+- A generic physical reward stored directly as modifier metadata does not require Prêmio Instantâneo. A modifier that references an `instantPrizes` record does require `instant_prize`.
 - Exactly one modifier may apply to a round; modifiers never chain.
 - The modifier follows whichever card the participant ultimately accepts, including the Legacy card. For Legacy, it may enhance celebration or add a separate safe action but cannot alter the stored Legacy text.
 - Refusing a card does not consume the modifier; it remains attached to the round's next accepted card.
@@ -387,11 +395,12 @@ The app consumes one versioned structured content package committed with the pro
 Before a content version can run:
 
 - Every item has a stable unique ID.
-- Quiz questions have a valid subject, answer set, correct answer, explanation, and resolvable `failureMissionId`.
+- Quiz questions have a valid subject, answer set, correct answer, explanation, resolvable `failureMissionId`, and resolvable non-activity `failureCelebrationId`.
 - Every alcohol-related mission has a non-alcoholic equivalent.
 - Every media mission declares a recipient and operator validation.
 - Every alcohol-bearing instant prize references an equal-tier non-alcoholic alternative.
 - Every Superprize modifier declares whether it adds alcohol, media, or additional guests.
+- Every Superprize modifier declares `requiredCategoryIds` matching all referenced category content; dependency derivation is validated rather than trusted from the authored list.
 - An alcohol-bearing modifier references an equal-tier non-alcoholic alternative.
 - A media-bearing modifier declares recipient, operator validation, and third-party consent copy.
 - A modifier involving additional guests declares consent instructions and a refusal-safe fallback that preserves the underlying activity.
@@ -400,11 +409,12 @@ Before a content version can run:
 - There are at least two distinct eligible items for Missão and Prêmio Instantâneo.
 - There are at least two distinct eligible Quiz questions for each of Franco, Lustri, and Ambos.
 - Tribunal has at least two eligible questions; cards may tease question themes, but the selected question remains hidden until the card is chosen.
-- Every enabled category has at least one eligible Superprize modifier when the configured Superprize probability is greater than zero.
+- Every permitted runtime enabled-category set has at least one eligible Superprize modifier for each possible selected category when the configured Superprize probability is greater than zero; otherwise that set cannot be saved.
 - Superprize probability is between 0% and 20%, inclusive.
-- Category weights are positive and normalized by the engine.
+- Category weights are positive safe integers no greater than 1,000,000. Selection uses cumulative integer weights rather than floating-point normalization.
 - References between content items resolve.
 - Any runtime enabled-category set contains at least one category and includes only categories that satisfy their category-specific live-content requirements.
+- Every disabled-category dependency has a validated same-flow fallback that invokes no disabled category; Quiz uses `failureCelebrationId`, while ineligible modifiers are excluded before the rarity/modifier draw.
 
 If validation fails, the app stays in operator setup mode and lists specific errors. Invalid content is never used in a live round.
 
@@ -422,10 +432,14 @@ If validation fails, the app stays in operator setup mode and lists specific err
 Category availability is party-session state, separate from the immutable content package.
 
 - The projection contains the monotonic `configurationRevision` and the non-empty `enabledCategoryIds` set.
+- `enabledCategoryIds` is always serialized in canonical enum order: `quiz`, `mission`, `tribunal`, `instant_prize`. Equality and checksums operate on this canonical form.
 - Revision 1 is established in the session manifest and local setup state when the session is created.
 - Each saved change increments the revision exactly once and is reconstructed from `category_availability_changed` events.
 - Each round copies its revision and enabled set into `round_started`; replay therefore uses the historical configuration for that round even if the current configuration later changes.
 - The current projection and full configuration-change history synchronize and export with the ordinary interaction journal.
+- Configuration changes are accepted only while the party session is open and this installation holds the writer lease. Closing, sealed/archived, secondary-tab read-only, and restored read-only sessions reject the command without appending an event.
+
+For selection, enabled categories retain their base integer weights in canonical order. `categoryDraw` is an integer in `[0, sumOfEnabledWeights)`, and cumulative ranges select the category. In single-category mode, `categoryDraw=0` by convention. Display percentages are derived from the exact integer ratio and rounded to one decimal place only for operator preview; displayed rounding never participates in selection, equality, replay, or checksums.
 
 ### 11.5 Party-session content pinning
 
@@ -535,7 +549,7 @@ Normative payloads:
 | `tribunal_card_selected` | `roundId`, visible `slotIndex`; no question/content ID |
 | `tribunal_resolved` | `roundId`, `status`; no question, option, vote, or private-ledger ID |
 | `activity_refused` | `roundId`, `cardKind`, `reasonCode`, and either non-Tribunal `contentId` or Tribunal `slotIndex` |
-| `quiz_answered` | `roundId`, `questionId`, `subject`, `selectedAnswerId`, `isCorrect`, optional `failureMissionId` |
+| `quiz_answered` | `roundId`, `questionId`, `subject`, `selectedAnswerId`, `isCorrect`; when incorrect, `failureOutcomeKind` plus exactly one `failureMissionId` or `failureCelebrationId` |
 | `mission_resolved` | `roundId`, `missionId`, `status`, `validationMode`, `operatorConfirmed`, `mediaRequired`, optional `recipientId` |
 | `instant_prize_announced` | `roundId`, `prizeId` |
 | `superprize_resolved` | `roundId`, `modifierId`, `status` |
@@ -556,6 +570,7 @@ Normative enumerations:
 - `cardKind`: `category` or `legacy`.
 - Activity `status`: `completed`, `refused`, `rejected`, or `substituted`.
 - Successor `source`: `system_suggestion` or `custom`.
+- `failureOutcomeKind`: `mission` or `celebration`.
 - `reasonCode`: `participant_declined`, `all_cards_refused`, `operator_rejected`, `consent_missing`, `whatsapp_unconfirmed`, `prize_unavailable`, `invalid_active_challenge`, `operator_emergency`, or `technical_failure`.
 - Category IDs: `quiz`, `mission`, `tribunal`, or `instant_prize`.
 
@@ -644,7 +659,7 @@ The console is hidden from the participant flow and protected by an event PIN. T
 Capabilities:
 
 - Readiness checks: content validity, writer lease, local storage, persistent-mode status, cloud create/write/read recovery test, and pinned content version.
-- View all four wheel categories, toggle any subset, preview effective normalized weights, and save a non-empty enabled set for subsequent rounds.
+- While the session is open and writable, view all four wheel categories, toggle any subset, preview effective normalized weights and dependency consequences, and save a non-empty valid enabled set for subsequent rounds.
 - Make single-category mode explicit in the save confirmation while keeping the theatrical wheel and Desafio Legado behavior.
 - View an active round and recover or end it, except that `LEGACY_SUCCESSOR_PENDING` must activate a safe successor before leaving the state.
 - Approve or reject custom Legacy challenges.
@@ -670,7 +685,7 @@ Capabilities:
 - Full Legacy chain timeline.
 - Announced rewards and Superprizes.
 - Participation counts, including anonymous rounds and optional nickname summaries.
-- Content coverage: never offered, offered but never revealed, revealed/refused, and completed/voted counts as applicable.
+- Content coverage: unavailable while its category was disabled, eligible but never offered, offered but never revealed, revealed/refused, and completed/voted counts as applicable.
 - Category-configuration history, including the revision used by each round.
 
 ### 14.2 JSON export
@@ -743,9 +758,9 @@ A browser download notification alone is not proof. Purge requires the operator 
 
 ### 15.2 `CategoryConfigurationService`
 
-**Responsibility:** Validate saved enabled-category sets, advance the configuration revision, and derive effective normalized weights without mutating immutable content.
+**Responsibility:** Validate saved enabled-category sets and cross-category dependencies, enforce writable-session status, advance the configuration revision, and derive effective integer selection ranges without mutating immutable content.
 
-**Inputs:** Current configuration projection, proposed enabled category IDs, validated content capabilities, and base category weights.
+**Inputs:** Party-session lifecycle/writer status, current configuration projection, proposed enabled category IDs, validated content/dependency capabilities, and base category weights.
 
 **Outputs:** A rejected command with exact reasons or one `category_availability_changed` decision and its next projection.
 
@@ -830,7 +845,9 @@ A browser download notification alone is not proof. Purge requires the operator 
 - **Invalid content:** Block live mode and list exact content errors.
 - **Attempt to disable every category:** Reject the save without changing the current configuration and explain that at least one wheel category must remain enabled.
 - **Attempt to enable a category that is invalid in the pinned content:** Reject the save, preserve the prior configuration, and list the category-specific validation failures.
+- **Attempt to save category availability in a closing, sealed/archived, secondary-tab read-only, or restored read-only session:** Reject without appending an event or changing the projection.
 - **Configuration saved during an active round:** Commit the new revision, keep the active round on its pinned revision, and apply the change only when the next round starts.
+- **Cross-category dependency is disabled:** Use the declared same-flow fallback or exclude the modifier before drawing it; never launch disabled category content.
 - **App/content update mid-session:** Keep using the pinned cached shell/content; activate updates only after session close.
 - **Historical build recovery:** Use a tested migration or the immutable pinned build; if neither validates, block recovery rather than rewriting original records.
 - **Inappropriate custom Legacy:** Reject without replacing the active challenge.
@@ -851,9 +868,13 @@ A browser download notification alone is not proof. Purge requires the operator 
 - Category weighting and repetition window.
 - Reject an empty enabled-category set in both UI-facing validation and the domain layer.
 - Re-normalize weights exactly across enabled categories and give disabled categories zero effective probability.
+- Serialize category sets in canonical enum order and select through cumulative integer ranges; verify operator display rounding cannot alter a draw or checksum.
 - Accept a valid single-category configuration and make category selection deterministic while preserving the recorded round configuration.
 - Advance configuration revisions by exactly one; reject stale previous sets or skipped revisions.
 - Preserve category history and repetition windows across disable/re-enable operations.
+- When Missão is disabled, an incorrect Quiz uses only its `failureCelebrationId`; when enabled, it uses the committed `failureMissionId`.
+- Exclude Júri Popular, combined-activity, and referenced-prize modifiers whenever any declared or derived category dependency is disabled.
+- Allow generic physical reward metadata without enabling Prêmio Instantâneo, but reject/reference-filter any `instantPrizes` content while that category is disabled.
 - Exactly two visible cards from the selected category.
 - Guaranteed Premium upgrade always produces the two-card benefit; Superprize draw and modifier never redraw on reload.
 - Exactly one active Legacy whenever rounds are available, or one blocking successor-pending sentinel.
@@ -878,6 +899,8 @@ A browser download notification alone is not proof. Purge requires the operator 
 - Save category availability before a round and verify the next `round_started` pins it.
 - Save a different availability set during every durable active-round state and verify the current offer/outcome never changes while the next round uses the new revision.
 - Run complete rounds with each category as the sole enabled category; verify the wheel shows only that category while Desafio Legado remains selectable.
+- In sole-Quiz mode, answer incorrectly and verify no Missão flow starts; in sole-Tribunal mode, verify Júri Popular is ineligible; in every sole-category mode, verify combined modifiers invoke no disabled category.
+- Reject category-availability saves during closing, after sealing, from a secondary read-only tab, and from a restored read-only session, with no new event or checksum change.
 - Refusal after Quiz, Missão, Tribunal, Prêmio, and Superprize.
 - Refuse Legacy, then select a visible card.
 - Complete Legacy, reject one successor, approve another.
