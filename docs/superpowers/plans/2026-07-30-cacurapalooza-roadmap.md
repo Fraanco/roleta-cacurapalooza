@@ -1,5 +1,7 @@
 # Cacurapalooza Implementation Roadmap
 
+> **Superseded:** Do not execute this roadmap. It was replaced by `docs/superpowers/plans/2026-07-31-cacurapalooza-v2-roadmap.md` and its four v2 phase plans.
+
 **Approved specification:** `docs/superpowers/specs/2026-07-30-cacurapalooza-webapp-design.md`
 
 The specification spans four independently testable subsystems. Implementation is split so every phase ends with a usable increment:

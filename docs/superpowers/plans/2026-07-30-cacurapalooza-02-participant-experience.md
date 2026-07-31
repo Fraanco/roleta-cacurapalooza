@@ -1,5 +1,7 @@
 # Cacurapalooza Participant Experience Implementation Plan
 
+> **Superseded:** Do not execute this plan. It was replaced by `docs/superpowers/plans/2026-07-31-cacurapalooza-v2-roadmap.md` and its four v2 phase plans.
+
 > **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Deliver the complete local participant experience for all categories, Superprize, Desafio Legado, the approved visual identity, and offline iPad operation.
