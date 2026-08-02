@@ -30,9 +30,12 @@ O objetivo é entregar rapidamente um webapp divertido, confiável durante uma n
 5. A roleta revela uma categoria ativa: Quiz, Missão ou Prêmio.
 6. A pessoa escolhe entre cards. Um card elegível pode oferecer, sem revelar o conteúdo, o Desafio da Última Pessoa.
 7. O minigame é realizado e cada ação concluída é salva antes da animação de resultado.
-8. O app celebra o resultado e retorna à tela inicial para a próxima pessoa.
+8. Uma única ação terminal encerra a atividade principal, salva seu resultado e incrementa `completedParticipationCount` na mesma transação.
+9. O app celebra o resultado e retorna à tela inicial para a próxima pessoa.
 
-Não é necessário restaurar telas ou animações intermediárias após recarregamento.
+Não é necessário restaurar telas ou animações intermediárias após recarregamento. Acertos e votos já confirmados durante um Quiz permanecem no histórico e na pontuação, mas uma participação interrompida não incrementa `completedParticipationCount` e recomeça desde o apelido.
+
+As ações terminais são: erro, desistência ou esgotamento no Quiz; resultado confirmado de Missão; prêmio reconhecido; ou resultado confirmado do Desafio da Última Pessoa. Teste Surpresa nunca é terminal.
 
 ## 4. Minigames
 
@@ -42,6 +45,7 @@ Não é necessário restaurar telas ou animações intermediárias após recarre
 - Franco e Lustri usam perguntas objetivas de múltipla escolha.
 - A pessoa continua recebendo perguntas enquanto acerta.
 - Errar ou tocar em “Desistir” encerra a sequência com uma mensagem positiva.
+- Uma pergunta não se repete na mesma participação. Acertar todas as perguntas elegíveis encerra a sequência com uma grande celebração.
 - Cada acerto soma um ponto ao apelido.
 
 ### 4.2 Quiz Ambos
@@ -54,15 +58,16 @@ Não é necessário restaurar telas ou animações intermediárias após recarre
 - Escolher fora da liderança encerra com: “Como você é criativa, meu amor. Escolheu diferente da maioria”.
 - Se a pergunta ainda não tinha votos, o primeiro voto aparece como 100%, conta como sucesso e permite continuar.
 - Uma mesma participação pode obter no máximo cinco sucessos em perguntas anteriormente sem votos; ao atingir o limite, a sequência termina com celebração.
+- Uma pergunta não se repete na mesma participação. A sequência também termina com celebração se todas as perguntas elegíveis forem usadas.
 - Cada sucesso soma um ponto ao apelido.
 
 ### 4.3 Teste Surpresa
 
 - Usa exatamente uma pergunta e as mesmas regras do Quiz Ambos.
-- Pode aparecer aleatoriamente antes da revelação da roleta ou antes dos cards.
+- Há no máximo um Teste Surpresa por participação. Uma decisão aleatória de 25% é feita antes da revelação da roleta.
 - Não aparece se Quiz estiver desativado.
 - Deve ter uma entrada excepcionalmente teatral, mas todas as demais transições continuam espetaculares.
-- Depois da resposta, o fluxo original é retomado.
+- Depois da resposta, com maioria ou minoria, o fluxo original sempre é retomado. O Surpresa não encerra nem incrementa a participação principal.
 
 ### 4.4 Missão
 
@@ -78,14 +83,17 @@ Não é necessário restaurar telas ou animações intermediárias após recarre
 - Não existe estoque ou logística dentro do app.
 - O app registra apenas o prêmio revelado para o relatório da noite.
 - Todo prêmio é apresentado como uma grande vitória.
+- Tocar em “Prêmio entregue!” salva o reconhecimento e encerra a participação.
 
 ### 4.6 Desafio da Última Pessoa
 
 - Existe um desafio inicial definido no conteúdo do sistema.
-- O card informa apenas que se trata do Desafio da Última Pessoa; o texto aparece depois da escolha.
+- O card pode aparecer somente entre as opções da categoria Missão. Ele informa apenas que se trata do Desafio da Última Pessoa; o texto aparece depois da escolha.
 - Ao concluir, a pessoa escolhe o próximo desafio entre sugestões do sistema ou escreve um texto próprio.
 - Se não concluir, o desafio atual permanece para a próxima pessoa.
-- O histórico registra autor por apelido, texto, tentativa e conclusão.
+- A pessoa facilitadora confirma a conclusão. O desafio não concede pontos.
+- Em caso de sucesso, a tentativa concluída e o próximo desafio são salvos na mesma transação; o apelido atual fica registrado como autor do próximo texto.
+- O histórico registra apelido, texto exibido, tentativa, conclusão, próximo texto quando houver e horário.
 
 ## 5. Roleta, cards e disponibilidade
 
@@ -93,7 +101,7 @@ Não é necessário restaurar telas ou animações intermediárias após recarre
 - O painel permite ativar ou desativar Quiz, Missão e Prêmio.
 - É permitido deixar somente uma categoria ativa; não é permitido deixar todas desativadas.
 - A roleta pode usar pesos simples configurados no conteúdo, mas todos os resultados recebem tratamento de “melhor prêmio possível”.
-- Após a revelação, aparecem cards de conteúdo da categoria. Quando elegível, um dos cards pode ser substituído pelo Desafio da Última Pessoa.
+- Após a revelação, aparecem cards de conteúdo da categoria. Em Missão, um dos cards pode ser substituído pelo Desafio da Última Pessoa.
 - Sorteios e escolhas não precisam ser reproduzidos após recarregamento de uma participação interrompida.
 
 ## 6. Estado local
@@ -111,7 +119,11 @@ O estado contém:
 - resultados de missões;
 - prêmios revelados;
 - desafio atual e histórico de desafios;
-- data e contador da última exportação externa confirmada.
+- data e contador da última exportação externa confirmada pela pessoa facilitadora.
+
+Todo conteúdo possui um ID estável. Cada registro histórico contém, no mínimo: ID próprio, horário, apelido normalizado, grafia exibida, tipo de registro, ID e texto do conteúdo mostrado, valor escolhido, resultado e pontos concedidos quando aplicável. Históricos são arrays comuns dentro do snapshot; não formam um journal nem são usados para replay.
+
+Apelidos são normalizados com trim, espaços internos colapsados, Unicode NFC e comparação sem diferença entre maiúsculas e minúsculas, preservando acentos. A primeira grafia aceita é usada na exibição. O apelido deve ter entre 1 e 24 caracteres após normalização.
 
 Cada ação semântica concluída atualiza o estado inteiro em uma única transação IndexedDB. A interface só avança para a celebração depois da confirmação da gravação.
 
@@ -124,6 +136,8 @@ Não haverá event sourcing, journal append-only, projeções, checksum criptogr
 - Uma escrita IndexedDB com falha mantém o último estado confirmado.
 - Ao iniciar, um estado ausente cria uma festa nova. Um estado inválido bloqueia a participação e oferece restauração por arquivo, sem apagar silenciosamente os dados existentes.
 - A aba pode ser recarregada com segurança entre participantes.
+- O backup usa um envelope com `backupVersion`, `exportedAt` e o snapshot completo. Restaurar sempre substitui o estado inteiro, nunca mescla dados, e exige confirmação explícita.
+- O arquivo é completamente validado antes da escrita. Falha de validação ou gravação mantém o estado atual intacto.
 
 ## 8. Painel da pessoa facilitadora
 
@@ -136,14 +150,15 @@ O painel, acessível por um gesto ou botão discreto, permite:
 - ver ranking e resumos simples;
 - baixar backup JSON completo;
 - restaurar um backup JSON compatível;
-- baixar CSV com ranking, respostas, votos, missões, prêmios e desafios;
 - zerar a festa somente após confirmação explícita digitada.
 
-Após cada dez participações concluídas desde a última exportação confirmada, o painel mostra um lembrete persistente para baixar um novo backup. O navegador não tenta baixar arquivos silenciosamente.
+Depois que o navegador iniciar o download, o painel pergunta “O arquivo foi salvo?”. Somente a confirmação da pessoa facilitadora atualiza a data e o contador da última exportação. Após cada dez participações concluídas desde essa confirmação, o painel mostra um lembrete persistente para baixar um novo backup. O navegador não tenta baixar arquivos silenciosamente.
 
 ## 9. Conteúdo editável
 
 Perguntas, missões, prêmios, sugestões de desafio, desafio inicial, textos de WhatsApp e pesos ficam em um único módulo de conteúdo legível. O conteúdo inicial pode ser fictício para desenvolvimento, mas deve ser substituído e revisado antes da festa.
+
+Todo item possui ID estável e o registro salvo inclui também um snapshot do texto exibido, para que relatórios continuem compreensíveis se o arquivo de conteúdo for editado durante a preparação.
 
 Não será criado um CMS ou editor de conteúdo dentro do aplicativo.
 
@@ -171,7 +186,9 @@ Os arquivos de referência oficiais são:
 - Navegação interna sem depender de reescrita de rotas do servidor.
 - Um único service worker simples guarda a versão corrente do shell e dos assets para recarga offline.
 - Antes da festa, a versão final deve ser aberta no iPad com internet, instalada/adicionada à Tela de Início quando possível e testada em modo avião.
-- Uma atualização publicada substitui a versão anterior quando o service worker atualizar; não existe preservação de múltiplos builds. Os dados locais mantêm `schemaVersion: 1` durante este MVP.
+- O service worker deve precachear todos os assets necessários antes do ensaio em modo avião.
+- Depois do ensaio final, conteúdo e deployment ficam congelados até o término da festa. Não haverá atualização durante o evento.
+- Uma atualização feita durante a preparação substitui a versão anterior quando o service worker atualizar; não existe preservação de múltiplos builds. Os dados locais mantêm `schemaVersion: 1` durante este MVP.
 
 ## 12. Testes proporcionais
 
@@ -185,7 +202,6 @@ O objetivo não é maximizar a quantidade de testes. O conjunto mínimo cobre:
 - persistência após reabrir o banco;
 - falha de gravação sem avanço da interface;
 - backup JSON, restauração e rejeição de arquivo incompatível;
-- CSV básico e caracteres acentuados;
 - um fluxo completo da tela inicial à celebração;
 - carregamento pelo subcaminho do GitHub Pages e recarga offline no iPad.
 
@@ -200,6 +216,7 @@ A validação final inclui um ensaio presencial no iPad com ao menos dez partici
 - Verificação automática de WhatsApp.
 - Armazenamento de foto ou vídeo.
 - Controle de estoque de prêmios.
+- Exportação CSV; o backup JSON completo é a única exportação do MVP.
 - CMS, dashboard remoto ou analytics online.
 - Retomada exata de uma participação interrompida.
 
@@ -208,7 +225,7 @@ A validação final inclui um ensaio presencial no iPad com ao menos dez partici
 - Uma pessoa facilitadora consegue operar todo o fluxo com uma mão no iPad.
 - Todos os minigames e o modo de categoria única funcionam.
 - Pontos acumulam corretamente por apelido.
-- Votos, respostas, missões, prêmios e desafios concluídos sobrevivem a uma recarga.
+- Votos, respostas, missões, prêmios e desafios confirmados sobrevivem a uma recarga; a participação interrompida pode reiniciar sem duplicar o contador de concluídas.
 - Um backup completo pode ser baixado e restaurado.
 - O app funciona pelo GitHub Pages e, após a primeira carga, em modo avião.
 - O visual é reconhecivelmente Temu + Cacurapalooza, com contraste correto e animações espetaculares.
