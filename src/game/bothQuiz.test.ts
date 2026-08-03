@@ -202,11 +202,16 @@ describe('terminal Ambos actions', () => {
       startingPoints: 1,
       currentPoints: 2,
     });
-    expect(result).toMatchObject({ kind: 'terminal', reason: terminalReason, resultCopy: expect.any(String) });
-    expect(Object.keys(result).sort()).toEqual(['kind', 'reason', 'resultCopy', 'state']);
-    expect(result).not.toHaveProperty('voteResult');
-    expect(result).not.toHaveProperty('percentages');
-    expect(result).not.toHaveProperty('firstVoteSuccessCount');
+    expect(Object.keys(result).sort()).toEqual(['outcome', 'state']);
+    expect(result.outcome).toEqual({
+      kind: 'terminal',
+      terminal: true,
+      reason: terminalReason,
+      resultCopy: expect.any(String),
+    });
+    expect(result.outcome).not.toHaveProperty('voteResult');
+    expect(result.outcome).not.toHaveProperty('percentages');
+    expect(result.outcome).not.toHaveProperty('firstVoteSuccessCount');
     expect(result.state.bothVotes).toEqual([]);
     expect(result.state.participations).toEqual([expect.objectContaining({ terminalReason, pointsEarned: 1 })]);
     expect(result.state.completedParticipationCount).toBe(1);

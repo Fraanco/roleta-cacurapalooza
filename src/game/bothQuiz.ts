@@ -205,9 +205,12 @@ type TerminateBothInput = {
 
 type TerminalBothResult = {
   state: PartyState;
-  kind: 'terminal';
-  reason: 'both-desist' | 'both-exhausted';
-  resultCopy: string;
+  outcome: {
+    kind: 'terminal';
+    terminal: true;
+    reason: 'both-desist' | 'both-exhausted';
+    resultCopy: string;
+  };
 };
 
 export function terminateBothQuiz(input: TerminateBothInput): TerminalBothResult {
@@ -240,8 +243,11 @@ export function terminateBothQuiz(input: TerminateBothInput): TerminalBothResult
       participations: [...state.participations, terminal],
       completedParticipationCount: state.completedParticipationCount + 1,
     }),
-    kind: 'terminal',
-    reason: terminalReason,
-    resultCopy,
+    outcome: {
+      kind: 'terminal',
+      terminal: true,
+      reason: terminalReason,
+      resultCopy,
+    },
   };
 }
