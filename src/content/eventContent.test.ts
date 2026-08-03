@@ -7,7 +7,8 @@ describe('event content', () => {
     expect(eventContent.contentStatus).toBe('development');
     expect(eventContent.objectiveQuestions.filter(({ subject }) => subject === 'franco')).toHaveLength(136);
     expect(eventContent.objectiveQuestions.filter(({ subject }) => subject === 'lustri')).toHaveLength(5);
-    expect(eventContent.bothQuestions.length).toBeGreaterThanOrEqual(8);
+    expect(eventContent.bothQuestions).toHaveLength(20);
+    expect(eventContent.bothQuestions[0].options.map(({ text }) => text)).toEqual(['Lustri', 'Franco']);
     expect(eventContent.missions.length).toBeGreaterThanOrEqual(6);
     expect(eventContent.prizes).toEqual([{ id: 'prize-shot', text: 'Você ganhou um shot!' }]);
     expect(eventContent.challengeSuggestions.length).toBeGreaterThanOrEqual(6);
