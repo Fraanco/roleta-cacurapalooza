@@ -35,7 +35,7 @@ O objetivo é entregar rapidamente um webapp divertido, confiável durante uma n
 
 Não é necessário restaurar telas ou animações intermediárias após recarregamento. Acertos e votos já confirmados durante um Quiz permanecem no histórico e na pontuação, mas uma participação interrompida não incrementa `completedParticipationCount` e recomeça desde o apelido.
 
-As ações terminais são: erro, desistência ou esgotamento no Quiz; resultado confirmado de Missão; prêmio reconhecido; ou resultado confirmado do Desafio da Última Pessoa. Teste Surpresa nunca é terminal.
+As ações terminais são: erro, desistência ou esgotamento no Quiz objetivo; escolha minoritária, limite de cinco primeiros votos, desistência ou esgotamento no Quiz Ambos; resultado confirmado de Missão; prêmio reconhecido; ou resultado confirmado do Desafio da Última Pessoa. A mesma transação que registra o resultado terminal incrementa `completedParticipationCount`. Teste Surpresa nunca é terminal.
 
 ## 4. Minigames
 
@@ -63,11 +63,13 @@ As ações terminais são: erro, desistência ou esgotamento no Quiz; resultado 
 
 ### 4.3 Teste Surpresa
 
-- Usa exatamente uma pergunta e as mesmas regras do Quiz Ambos.
+- Usa exatamente uma pergunta e as regras de voto, maioria, porcentagem e pontuação do Quiz Ambos.
 - Há no máximo um Teste Surpresa por participação. Uma decisão aleatória de 25% é feita antes da revelação da roleta.
 - Não aparece se Quiz estiver desativado.
 - Deve ter uma entrada excepcionalmente teatral, mas todas as demais transições continuam espetaculares.
 - Depois da resposta, com maioria ou minoria, o fluxo original sempre é retomado. O Surpresa não encerra nem incrementa a participação principal.
+- Um sucesso sem votos anteriores no Surpresa não consome o limite de cinco primeiros votos de um eventual Quiz Ambos principal.
+- A pergunta usada no Surpresa fica excluída do Quiz Ambos principal durante a mesma participação.
 
 ### 4.4 Missão
 
@@ -88,7 +90,7 @@ As ações terminais são: erro, desistência ou esgotamento no Quiz; resultado 
 ### 4.6 Desafio da Última Pessoa
 
 - Existe um desafio inicial definido no conteúdo do sistema.
-- O card pode aparecer somente entre as opções da categoria Missão. Ele informa apenas que se trata do Desafio da Última Pessoa; o texto aparece depois da escolha.
+- Sempre que a roleta revelar Missão, aparecem dois cards de missões comuns e exatamente um card do Desafio da Última Pessoa. O card informa apenas que se trata do desafio; o texto aparece depois da escolha.
 - Ao concluir, a pessoa escolhe o próximo desafio entre sugestões do sistema ou escreve um texto próprio.
 - Se não concluir, o desafio atual permanece para a próxima pessoa.
 - A pessoa facilitadora confirma a conclusão. O desafio não concede pontos.
@@ -101,7 +103,7 @@ As ações terminais são: erro, desistência ou esgotamento no Quiz; resultado 
 - O painel permite ativar ou desativar Quiz, Missão e Prêmio.
 - É permitido deixar somente uma categoria ativa; não é permitido deixar todas desativadas.
 - A roleta pode usar pesos simples configurados no conteúdo, mas todos os resultados recebem tratamento de “melhor prêmio possível”.
-- Após a revelação, aparecem cards de conteúdo da categoria. Em Missão, um dos cards pode ser substituído pelo Desafio da Última Pessoa.
+- Após a revelação, aparecem cards de conteúdo da categoria. Quiz e Prêmio mostram duas opções; Missão mostra duas missões comuns e exatamente um Desafio da Última Pessoa.
 - Sorteios e escolhas não precisam ser reproduzidos após recarregamento de uma participação interrompida.
 
 ## 6. Estado local
