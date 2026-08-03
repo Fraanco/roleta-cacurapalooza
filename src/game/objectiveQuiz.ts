@@ -52,7 +52,7 @@ type AnswerObjectiveInput = {
   question: ObjectiveQuestion;
   chosenOptionId: string;
   answerRecordId: string;
-  terminalRecordId: string;
+  terminalRecordId?: string;
   createdAt: string;
   startingPoints: number;
   currentPoints: number;
@@ -63,7 +63,6 @@ export function answerObjectiveQuestion(input: AnswerObjectiveInput): ObjectiveT
   const question = objectiveQuestionSchema.parse(input.question);
   const chosenOptionId = idSchema.parse(input.chosenOptionId);
   const answerRecordId = idSchema.parse(input.answerRecordId);
-  const terminalRecordId = idSchema.parse(input.terminalRecordId);
   const createdAt = instantSchema.parse(input.createdAt);
   participationPoints(input.startingPoints, input.currentPoints);
   if (!question.options.some(({ id }) => id === chosenOptionId)) {
@@ -102,6 +101,7 @@ export function answerObjectiveQuestion(input: AnswerObjectiveInput): ObjectiveT
   }
 
   const resultCopy = terminalCopy.wrong;
+  const terminalRecordId = idSchema.parse(input.terminalRecordId);
   const terminal = {
     id: terminalRecordId,
     createdAt,

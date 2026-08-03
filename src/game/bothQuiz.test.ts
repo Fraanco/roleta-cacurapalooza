@@ -96,6 +96,11 @@ describe('Ambos vote calculations', () => {
     expect(result.outcome.percentages.reduce((sum, item) => sum + item.percentage, 0)).toBe(100);
   });
 
+  it('rejects a historical vote whose value is absent from the supplied question options', () => {
+    const state = withVotes(['option-removed-from-content']);
+    expect(() => vote({ state })).toThrow(/historical vote/i);
+  });
+
   it('makes a main minority terminal with the exact welcoming copy', () => {
     const initial = withVotes([franco.id, franco.id]);
     const result = vote({ state: initial, chosenOptionId: lustri.id, startingPoints: 3, currentPoints: 5 });
@@ -154,6 +159,32 @@ describe('Surprise Ambos', () => {
   });
 });
 
+describe('conditional terminal IDs', () => {
+  const base = {
+    state: emptyState(),
+    nickname: 'Duda',
+    question,
+    chosenOptionId: franco.id,
+    voteRecordId: 'vote-no-terminal',
+    createdAt,
+    firstVoteSuccessCount: 0,
+    startingPoints: 0,
+    currentPoints: 0,
+  };
+
+  it('does not require a terminal ID for a nonterminal main majority', () => {
+    expect(() => voteBothQuestion({ ...base, source: 'main' })).not.toThrow();
+  });
+
+  it('does not validate an optional terminal ID for Surprise', () => {
+    expect(() => voteBothQuestion({ ...base, source: 'surprise', terminalRecordId: '' })).not.toThrow();
+  });
+
+  it('requires a terminal ID when the fifth main first-vote success is reached', () => {
+    expect(() => voteBothQuestion({ ...base, source: 'main', firstVoteSuccessCount: 4 })).toThrow();
+  });
+});
+
 describe('terminal Ambos actions', () => {
   it.each([
     ['desist', 'both-desist'],
@@ -171,6 +202,11 @@ describe('terminal Ambos actions', () => {
       startingPoints: 1,
       currentPoints: 2,
     });
+    expect(result).toMatchObject({ kind: 'terminal', reason: terminalReason, resultCopy: expect.any(String) });
+    expect(Object.keys(result).sort()).toEqual(['kind', 'reason', 'resultCopy', 'state']);
+    expect(result).not.toHaveProperty('voteResult');
+    expect(result).not.toHaveProperty('percentages');
+    expect(result).not.toHaveProperty('firstVoteSuccessCount');
     expect(result.state.bothVotes).toEqual([]);
     expect(result.state.participations).toEqual([expect.objectContaining({ terminalReason, pointsEarned: 1 })]);
     expect(result.state.completedParticipationCount).toBe(1);

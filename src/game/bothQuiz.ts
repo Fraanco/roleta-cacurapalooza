@@ -56,7 +56,7 @@ type VoteBothInput = {
   chosenOptionId: string;
   source: 'main' | 'surprise';
   voteRecordId: string;
-  terminalRecordId: string;
+  terminalRecordId?: string;
   createdAt: string;
   firstVoteSuccessCount: number;
   startingPoints: number;
@@ -79,7 +79,6 @@ export function voteBothQuestion(input: VoteBothInput): { state: PartyState; out
   const chosenOptionId = idSchema.parse(input.chosenOptionId);
   const source = z.enum(['main', 'surprise']).parse(input.source);
   const voteRecordId = idSchema.parse(input.voteRecordId);
-  const terminalRecordId = idSchema.parse(input.terminalRecordId);
   const createdAt = instantSchema.parse(input.createdAt);
   const firstVoteSuccessCount = firstVoteCountSchema.parse(input.firstVoteSuccessCount);
   const startingPoints = pointSchema.parse(input.startingPoints);
@@ -94,6 +93,10 @@ export function voteBothQuestion(input: VoteBothInput): { state: PartyState; out
   const priorValues = state.bothVotes
     .filter(({ contentId }) => contentId === question.id)
     .map(({ chosenValue }) => chosenValue);
+  const optionIds = new Set(question.options.map(({ id }) => id));
+  if (priorValues.some((value) => !optionIds.has(value))) {
+    throw new RangeError('Historical vote must match a supplied question option');
+  }
   const percentages = percentagesFor(question, [...priorValues, chosenOptionId]);
   const chosenCount = percentages.find(({ optionId }) => optionId === chosenOptionId)!.count;
   const voteResult = chosenCount === Math.max(...percentages.map(({ count }) => count)) ? 'majority' : 'minority';
@@ -155,6 +158,7 @@ export function voteBothQuestion(input: VoteBothInput): { state: PartyState; out
   }
 
   const resultCopy = terminalReason === 'both-minority' ? minorityCopy : fiveFirstVotesCopy;
+  const terminalRecordId = idSchema.parse(input.terminalRecordId);
   const terminal = {
     id: terminalRecordId,
     createdAt,
@@ -199,7 +203,14 @@ type TerminateBothInput = {
   currentPoints: number;
 };
 
-export function terminateBothQuiz(input: TerminateBothInput): { state: PartyState; outcome: VoteOutcome } {
+type TerminalBothResult = {
+  state: PartyState;
+  kind: 'terminal';
+  reason: 'both-desist' | 'both-exhausted';
+  resultCopy: string;
+};
+
+export function terminateBothQuiz(input: TerminateBothInput): TerminalBothResult {
   const state = partyStateSchema.parse(input.state);
   const reason = z.enum(['desist', 'exhausted']).parse(input.reason);
   const nickname = normalizeAndKeyNickname(input.nickname);
@@ -229,14 +240,8 @@ export function terminateBothQuiz(input: TerminateBothInput): { state: PartyStat
       participations: [...state.participations, terminal],
       completedParticipationCount: state.completedParticipationCount + 1,
     }),
-    outcome: {
-      kind: 'minority',
-      voteResult: 'minority',
-      terminal: true,
-      awardedPoints: 0,
-      firstVoteSuccessCount: 0,
-      percentages: [],
-      resultCopy,
-    },
+    kind: 'terminal',
+    reason: terminalReason,
+    resultCopy,
   };
 }

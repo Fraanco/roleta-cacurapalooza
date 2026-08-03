@@ -37,7 +37,6 @@ describe('answerObjectiveQuestion', () => {
       question,
       chosenOptionId: question.correctOptionId,
       answerRecordId: 'answer-1',
-      terminalRecordId: 'unused-terminal-id',
       createdAt,
       startingPoints: 0,
       currentPoints: 0,
@@ -105,6 +104,23 @@ describe('answerObjectiveQuestion', () => {
         terminalRecordId: 't', createdAt, startingPoints: 0, currentPoints: 0,
       }),
     ).toThrow();
+  });
+
+  it('does not validate an optional terminal ID on a correct nonterminal answer', () => {
+    expect(() => answerObjectiveQuestion({
+      state: state(), nickname: 'Ana', question, chosenOptionId: question.correctOptionId,
+      answerRecordId: 'answer-correct', terminalRecordId: '', createdAt,
+      startingPoints: 0, currentPoints: 0,
+    })).not.toThrow();
+  });
+
+  it('requires a terminal ID when an objective answer is wrong', () => {
+    expect(() => answerObjectiveQuestion({
+      state: state(), nickname: 'Ana', question,
+      chosenOptionId: question.options.find(({ id }) => id !== question.correctOptionId)!.id,
+      answerRecordId: 'answer-wrong-no-terminal', createdAt,
+      startingPoints: 0, currentPoints: 0,
+    })).toThrow();
   });
 });
 

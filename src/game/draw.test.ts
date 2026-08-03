@@ -18,10 +18,10 @@ describe('drawCategory', () => {
 
   it('uses uniform boundaries over enabled categories only', () => {
     const enabled = ['quiz', 'prize'] as const;
-    expect(drawCategory([...enabled], 0)).toBe('quiz');
-    expect(drawCategory([...enabled], 0.499999)).toBe('quiz');
-    expect(drawCategory([...enabled], 0.5)).toBe('prize');
-    expect(drawCategory([...enabled], 0.999999)).toBe('prize');
+    expect(drawCategory(enabled, 0)).toBe('quiz');
+    expect(drawCategory(enabled, 0.499999)).toBe('quiz');
+    expect(drawCategory(enabled, 0.5)).toBe('prize');
+    expect(drawCategory(enabled, 0.999999)).toBe('prize');
   });
 });
 

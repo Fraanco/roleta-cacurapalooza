@@ -27,7 +27,12 @@ export const objectiveQuestionSchema = z
 
 export const bothQuestionSchema = z
   .object({ id: stableIdSchema, prompt: nonblankTextSchema, options: z.array(optionSchema).min(2) })
-  .strict();
+  .strict()
+  .superRefine((question, context) => {
+    if (new Set(question.options.map(({ id }) => id)).size !== question.options.length) {
+      context.addIssue({ code: 'custom', path: ['options'], message: 'Option IDs must be unique' });
+    }
+  });
 
 export const missionSchema = z
   .object({ id: stableIdSchema, text: nonblankTextSchema, kind: z.enum(['social', 'photo', 'video']) })

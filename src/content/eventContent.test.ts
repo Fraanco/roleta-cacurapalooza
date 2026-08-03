@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { eventContent, eventContentSchema } from './eventContent';
+import { bothQuestionSchema, eventContent, eventContentSchema } from './eventContent';
 
 describe('event content', () => {
   it('is explicitly development content with every minimum editable collection', () => {
@@ -58,6 +58,16 @@ describe('event content', () => {
       eventContentSchema.safeParse({
         ...eventContent,
         bothQuestions: [{ ...question, correctOptionId: question.options[0].id }, ...eventContent.bothQuestions.slice(1)],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects duplicate option IDs within an Ambos question', () => {
+    const question = eventContent.bothQuestions[0];
+    expect(
+      bothQuestionSchema.safeParse({
+        ...question,
+        options: [question.options[0], { ...question.options[1], id: question.options[0].id }],
       }).success,
     ).toBe(false);
   });

@@ -14,7 +14,7 @@ function indexForLength(number: number, length: number): number {
   return Math.floor(number * length);
 }
 
-export function drawCategory(enabledCategories: PartyCategory[], number: number): PartyCategory {
+export function drawCategory(enabledCategories: readonly PartyCategory[], number: number): PartyCategory {
   if (enabledCategories.length === 0) {
     throw new RangeError('At least one category must be enabled');
   }
