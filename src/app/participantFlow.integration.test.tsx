@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { eventContent } from '../content/eventContent';
 import { createDefaultPartyState, type PartyState } from '../model/partyState';
+import { serializeBackup } from '../storage/backup';
 import { App, type AppRepository } from './App';
-import { RESET_CONFIRMATION } from './facilitator/BackupControls';
 
 class MemoryAppRepository implements AppRepository {
   current: PartyState | null;
@@ -24,7 +24,6 @@ class MemoryAppRepository implements AppRepository {
     this.current = next;
   }
   async replace(next: PartyState): Promise<void> { this.current = next; }
-  async clear(): Promise<void> { this.current = null; }
 }
 
 function sequence(...values: number[]): () => number {
@@ -133,20 +132,17 @@ describe('participant flow integration', () => {
     expect(repository.current!.participations).toHaveLength(1);
   });
 
-  it('blocks a corrupt initial snapshot and clears only after exact typed confirmation', async () => {
-    const user = userEvent.setup();
+  it('blocks a corrupt initial snapshot with restore-only diagnostics', async () => {
     const repository = new MemoryAppRepository();
     repository.load = async () => { throw new Error('corrupt'); };
     render(<App repository={repository} />);
     expect(await screen.findByRole('heading', { name: 'Recuperar dados' })).toBeInTheDocument();
     expect(screen.getByText(/nenhum dado foi apagado automaticamente/i)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Preparar limpeza' }));
-    const confirmClear = screen.getByRole('button', { name: 'Limpar e recomeçar' });
-    expect(confirmClear).toBeDisabled();
-    await user.type(screen.getByLabelText(`Digite ${RESET_CONFIRMATION}`), RESET_CONFIRMATION);
-    await user.click(confirmClear);
-    expect(await screen.findByRole('button', { name: 'Começar' })).toBeInTheDocument();
-    expect(repository.current).toBeNull();
+    expect(screen.getByRole('button', { name: 'Restaurar backup' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Preparar limpeza' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /limpar|recomeçar/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/ZERAR CACURAPALOOZA/)).not.toBeInTheDocument();
+    expect(repository.current).not.toBeNull();
   });
 
   it('consumes a start requested during load so later Invitation remains visible', async () => {
@@ -170,27 +166,21 @@ describe('participant flow integration', () => {
     expect(screen.queryByLabelText('Apelido')).not.toBeInTheDocument();
   });
 
-  it('keeps Recovery visible with retry feedback when clear rejects', async () => {
+  it('keeps restore-only Recovery visible when repository replace rejects', async () => {
     const user = userEvent.setup();
     const repository = new MemoryAppRepository();
     repository.load = async () => { throw new Error('corrupt'); };
-    let clearAttempts = 0;
-    repository.clear = async () => {
-      clearAttempts += 1;
-      if (clearAttempts === 1) throw new Error('blocked');
-      repository.current = null;
-    };
+    repository.replace = async () => { throw new Error('blocked'); };
+    vi.spyOn(globalThis, 'confirm').mockReturnValue(true);
     render(<App repository={repository} />);
     expect(await screen.findByRole('heading', { name: 'Recuperar dados' })).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Preparar limpeza' }));
-    await user.type(screen.getByLabelText(`Digite ${RESET_CONFIRMATION}`), RESET_CONFIRMATION);
-    await user.click(screen.getByRole('button', { name: 'Limpar e recomeçar' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/não foi possível limpar/i);
-    expect(screen.getByRole('button', { name: 'Limpar e recomeçar' })).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Limpar e recomeçar' }));
-    expect(await screen.findByRole('button', { name: 'Começar' })).toBeInTheDocument();
-    expect(clearAttempts).toBe(2);
+    await user.upload(screen.getByLabelText('Arquivo de backup'), new File([
+      serializeBackup(repository.current!, '2026-08-03T20:00:00.000Z'),
+    ], 'backup.json', { type: 'application/json' }));
+    await user.click(screen.getByRole('button', { name: 'Restaurar backup' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/não foi possível restaurar/i);
+    expect(screen.getByRole('heading', { name: 'Recuperar dados' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Preparar limpeza' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /limpar|recomeçar/i })).not.toBeInTheDocument();
   });
 });

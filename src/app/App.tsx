@@ -27,7 +27,6 @@ export type AppRepository = {
   load(): Promise<PartyState | null>;
   save(next: PartyState): Promise<void>;
   replace(next: PartyState): Promise<void>;
-  clear(): Promise<void>;
 };
 
 type AppProps = {
@@ -168,14 +167,6 @@ export function App({ repository: repositoryProp, initialState, random, now, cre
         setLoadState({ kind: 'ready', state: restored });
       } catch {
         setRecoveryError('Backup inválido ou não foi possível restaurar.');
-      }
-    }} onClear={async () => {
-      try {
-        await repository.clear();
-        setRecoveryError('');
-        setLoadState({ kind: 'ready', state: createDefaultPartyState(eventContent.initialChallenge) });
-      } catch {
-        setRecoveryError('Não foi possível limpar os dados. Tente novamente.');
       }
     }} />;
   }

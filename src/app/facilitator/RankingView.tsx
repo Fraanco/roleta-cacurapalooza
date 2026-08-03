@@ -7,9 +7,35 @@ const categoryLabels: Record<PartyCategory, string> = {
 };
 
 export function RankingView({ state }: { state: PartyState }) {
-  const ranking = Object.values(state.scores)
-    .map((score, firstAppearance) => ({ ...score, firstAppearance }))
-    .sort((left, right) => right.points - left.points || left.firstAppearance - right.firstAppearance);
+  const orderedRecords = [
+    state.participations,
+    state.objectiveAnswers,
+    state.bothVotes,
+    state.missionResults,
+    state.prizeResults,
+    state.challenge.attempts,
+  ].flatMap((records, collectionIndex) => records.map((record, recordIndex) => ({
+    record,
+    collectionIndex,
+    recordIndex,
+  }))).sort((left, right) => left.record.createdAt.localeCompare(right.record.createdAt)
+    || left.collectionIndex - right.collectionIndex
+    || left.recordIndex - right.recordIndex);
+  const firstAppearance = new Map<string, number>();
+  for (const { record } of orderedRecords) {
+    if (!firstAppearance.has(record.normalizedNickname)) {
+      firstAppearance.set(record.normalizedNickname, firstAppearance.size);
+    }
+  }
+  const ranking = Object.entries(state.scores)
+    .map(([normalizedNickname, score]) => ({
+      ...score,
+      normalizedNickname,
+      firstAppearance: firstAppearance.get(normalizedNickname),
+    }))
+    .sort((left, right) => right.points - left.points
+      || (left.firstAppearance ?? Number.MAX_SAFE_INTEGER) - (right.firstAppearance ?? Number.MAX_SAFE_INTEGER)
+      || left.normalizedNickname.localeCompare(right.normalizedNickname, 'pt-BR'));
   const totals = state.participations.reduce<Record<PartyCategory, number>>(
     (result, participation) => ({
       ...result,

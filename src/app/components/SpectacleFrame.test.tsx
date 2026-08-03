@@ -52,7 +52,6 @@ describe('SpectacleFrame', () => {
       async load() { return state; },
       async save(next) { state = next; },
       async replace(next) { state = next; },
-      async clear() {},
     };
     const random = vi.fn()
       .mockReturnValueOnce(0.8)

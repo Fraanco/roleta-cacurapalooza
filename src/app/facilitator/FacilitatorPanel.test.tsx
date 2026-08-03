@@ -60,7 +60,6 @@ describe('FacilitatorPanel', () => {
       async load() { return this.current; },
       async save(next) { this.current = next; },
       async replace(next) { this.current = next; },
-      async clear() {},
     };
     render(<App initialState={initial} repository={repository} />);
 
@@ -140,6 +139,43 @@ describe('FacilitatorPanel', () => {
     expect(screen.getByText('Prêmio: 2')).toBeInTheDocument();
   });
 
+  it('breaks ranking ties by durable first appearance and uses a deterministic score-only fallback', () => {
+    const base = createDefaultPartyState(eventContent.initialChallenge);
+    const participation = (id: string, nickname: string, createdAt: string) => ({
+      id,
+      createdAt,
+      recordType: 'terminal-participation' as const,
+      normalizedNickname: nickname,
+      displayNickname: nickname,
+      contentId: 'prize-1',
+      contentText: 'Prêmio',
+      mainCategory: 'prize' as const,
+      terminalReason: 'prize-delivered' as const,
+      resultCopy: 'Prêmio entregue',
+      pointsEarned: 0,
+    });
+    const state = partyStateSchema.parse({
+      ...base,
+      completedParticipationCount: 2,
+      participations: [
+        participation('p-2', '2', '2026-08-03T20:00:00.000Z'),
+        participation('p-1', '1', '2026-08-03T20:01:00.000Z'),
+      ],
+      scores: {
+        '2': { displayNickname: '2', points: 3 },
+        '1': { displayNickname: '1', points: 3 },
+        zed: { displayNickname: 'Zed', points: 3 },
+        amy: { displayNickname: 'Amy', points: 3 },
+      },
+    });
+
+    render(<FacilitatorPanel state={state} onSaveSettings={async () => {}} onClose={() => {}} />);
+
+    expect(screen.getAllByTestId('ranking-name').map((node) => node.textContent)).toEqual([
+      '2', '1', 'Amy', 'Zed',
+    ]);
+  });
+
   it('keeps confirmed settings on save failure and offers a coherent retry', async () => {
     const user = userEvent.setup();
     const state = createDefaultPartyState(eventContent.initialChallenge);
@@ -172,7 +208,6 @@ describe('FacilitatorPanel', () => {
         current = next;
       },
       async replace(next) { current = next; },
-      async clear() {},
     };
     render(<App initialState={initial} repository={repository} />);
     await user.click(screen.getByRole('button', { name: 'Abrir painel do facilitador' }));
