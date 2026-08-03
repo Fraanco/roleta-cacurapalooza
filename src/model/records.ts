@@ -7,17 +7,20 @@ const nonnegativeSafeIntegerSchema = z
   .min(0)
   .max(Number.MAX_SAFE_INTEGER);
 
-export const nicknameSchema = z.string().min(1).max(24);
-
-export function toCanonicalNicknameKey(value: string): string {
-  return value
-    .normalize('NFC')
-    .trim()
-    .replace(/\s+/gu, ' ')
-    .toLocaleLowerCase('pt-BR');
+export function normalizeDisplayNickname(value: string): string {
+  return value.normalize('NFC').trim().replace(/\s+/gu, ' ');
 }
 
-export const normalizedNicknameKeySchema = nicknameSchema.refine(
+export const nicknameSchema = z
+  .string()
+  .transform(normalizeDisplayNickname)
+  .pipe(z.string().min(1).max(24));
+
+export function toCanonicalNicknameKey(value: string): string {
+  return normalizeDisplayNickname(value).toLowerCase();
+}
+
+export const normalizedNicknameKeySchema = z.string().min(1).max(24).refine(
   (value) => value === toCanonicalNicknameKey(value),
   'Nickname key must be canonical',
 );
@@ -33,11 +36,26 @@ export const challengeSnapshotSchema = z
 const historyIdentityShape = {
   id: nonemptyStringSchema,
   createdAt: z.string().datetime({ offset: true }),
-  normalizedNickname: nicknameSchema,
+  normalizedNickname: normalizedNicknameKeySchema,
   displayNickname: nicknameSchema,
   contentId: nonemptyStringSchema,
   contentText: nonemptyStringSchema,
 };
+
+function requireMatchingNicknameIdentity(
+  value: { normalizedNickname: string; displayNickname: string },
+  context: z.RefinementCtx,
+): void {
+  if (
+    value.normalizedNickname !== toCanonicalNicknameKey(value.displayNickname)
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['normalizedNickname'],
+      message: 'Normalized nickname must match the display nickname',
+    });
+  }
+}
 
 const terminalParticipationShape = {
   ...historyIdentityShape,
@@ -84,28 +102,58 @@ export const terminalParticipationRecordSchema = z.discriminatedUnion(
       })
       .strict(),
   ],
-);
+).superRefine(requireMatchingNicknameIdentity);
+
+const objectiveAnswerShape = {
+  ...historyIdentityShape,
+  recordType: z.literal('objective-answer'),
+  chosenValue: nonemptyStringSchema,
+};
 
 export const objectiveAnswerRecordSchema = z
-  .object({
-    ...historyIdentityShape,
-    recordType: z.literal('objective-answer'),
-    chosenValue: nonemptyStringSchema,
-    result: z.enum(['correct', 'wrong']),
-    awardedPoints: nonnegativeSafeIntegerSchema,
-  })
-  .strict();
+  .discriminatedUnion('result', [
+    z
+      .object({
+        ...objectiveAnswerShape,
+        result: z.literal('correct'),
+        awardedPoints: z.literal(1),
+      })
+      .strict(),
+    z
+      .object({
+        ...objectiveAnswerShape,
+        result: z.literal('wrong'),
+        awardedPoints: z.literal(0),
+      })
+      .strict(),
+  ])
+  .superRefine(requireMatchingNicknameIdentity);
+
+const bothVoteShape = {
+  ...historyIdentityShape,
+  recordType: z.literal('both-vote'),
+  chosenValue: nonemptyStringSchema,
+  source: z.enum(['main', 'surprise']),
+};
 
 export const bothVoteRecordSchema = z
-  .object({
-    ...historyIdentityShape,
-    recordType: z.literal('both-vote'),
-    chosenValue: nonemptyStringSchema,
-    result: z.enum(['majority', 'minority']),
-    source: z.enum(['main', 'surprise']),
-    awardedPoints: nonnegativeSafeIntegerSchema,
-  })
-  .strict();
+  .discriminatedUnion('result', [
+    z
+      .object({
+        ...bothVoteShape,
+        result: z.literal('majority'),
+        awardedPoints: z.literal(1),
+      })
+      .strict(),
+    z
+      .object({
+        ...bothVoteShape,
+        result: z.literal('minority'),
+        awardedPoints: z.literal(0),
+      })
+      .strict(),
+  ])
+  .superRefine(requireMatchingNicknameIdentity);
 
 export const missionResultRecordSchema = z
   .object({
@@ -113,7 +161,8 @@ export const missionResultRecordSchema = z
     recordType: z.literal('mission-result'),
     result: z.enum(['success', 'failure']),
   })
-  .strict();
+  .strict()
+  .superRefine(requireMatchingNicknameIdentity);
 
 export const prizeResultRecordSchema = z
   .object({
@@ -121,7 +170,8 @@ export const prizeResultRecordSchema = z
     recordType: z.literal('prize-result'),
     result: z.literal('delivered'),
   })
-  .strict();
+  .strict()
+  .superRefine(requireMatchingNicknameIdentity);
 
 const challengeAttemptShape = {
   ...historyIdentityShape,
@@ -143,7 +193,7 @@ export const challengeAttemptRecordSchema = z.discriminatedUnion('result', [
       nextChallenge: challengeSnapshotSchema,
     })
     .strict(),
-]);
+]).superRefine(requireMatchingNicknameIdentity);
 
 export type ChallengeSnapshot = z.infer<typeof challengeSnapshotSchema>;
 export type TerminalParticipationRecord = z.infer<

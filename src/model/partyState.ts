@@ -14,7 +14,11 @@ import {
   type ChallengeSnapshot,
 } from './records';
 
-export { normalizedNicknameKeySchema, toCanonicalNicknameKey } from './records';
+export {
+  normalizeDisplayNickname,
+  normalizedNicknameKeySchema,
+  toCanonicalNicknameKey,
+} from './records';
 
 const nonnegativeSafeIntegerSchema = z
   .number()
@@ -74,7 +78,16 @@ const exportStatusSchema = z
     confirmedAt: z.string().datetime({ offset: true }).nullable(),
     completedCount: nonnegativeSafeIntegerSchema,
   })
-  .strict();
+  .strict()
+  .superRefine((status, context) => {
+    if (status.confirmedAt === null && status.completedCount > 0) {
+      context.addIssue({
+        code: 'custom',
+        path: ['completedCount'],
+        message: 'Unconfirmed exports cannot include completed participations',
+      });
+    }
+  });
 
 export const partyStateSchema = z
   .object({
@@ -92,6 +105,31 @@ export const partyStateSchema = z
   })
   .strict()
   .superRefine((state, context) => {
+    let latestSuccessfulAttempt:
+      | (typeof state.challenge.attempts)[number]
+      | undefined;
+    for (let index = state.challenge.attempts.length - 1; index >= 0; index -= 1) {
+      const attempt = state.challenge.attempts[index];
+      if (attempt.result === 'success') {
+        latestSuccessfulAttempt = attempt;
+        break;
+      }
+    }
+    if (latestSuccessfulAttempt?.result === 'success') {
+      const { current } = state.challenge;
+      const { nextChallenge } = latestSuccessfulAttempt;
+      if (
+        current.id !== nextChallenge.id ||
+        current.text !== nextChallenge.text ||
+        current.author !== nextChallenge.author
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['challenge', 'current'],
+          message: 'Current challenge must match the latest successful successor',
+        });
+      }
+    }
     if (state.completedParticipationCount !== state.participations.length) {
       context.addIssue({
         code: 'custom',

@@ -15,6 +15,8 @@ export const backupEnvelopeSchema = z
 
 export type BackupEnvelope = z.infer<typeof backupEnvelopeSchema>;
 
+export const BACKUP_URL_REVOKE_DELAY_MS = 1_000;
+
 export function serializeBackup(
   state: PartyState,
   exportedAt = new Date().toISOString(),
@@ -56,6 +58,12 @@ export function downloadBackupFile(
   const link = document.createElement('a');
   link.href = blobUrl;
   link.download = `cacurapalooza-backup-${exportedAt.slice(0, 10)}.json`;
-  link.click();
-  URL.revokeObjectURL(blobUrl);
+  link.hidden = true;
+  document.body.append(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), BACKUP_URL_REVOKE_DELAY_MS);
+  }
 }

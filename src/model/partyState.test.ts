@@ -39,7 +39,7 @@ function validChallengeAttempt() {
     id: 'challenge-attempt-1',
     createdAt: '2026-08-02T12:10:00.000Z',
     recordType: 'challenge-attempt' as const,
-    normalizedNickname: 'joao',
+    normalizedNickname: 'joão',
     displayNickname: 'João',
     contentId: challengeSeed.id,
     contentText: challengeSeed.text,
@@ -119,6 +119,29 @@ describe('partyStateSchema', () => {
     ],
   ])('rejects %s', (_label, candidate) => {
     expect(partyStateSchema.safeParse(candidate).success).toBe(false);
+  });
+
+  it('rejects an unconfirmed export status with a positive completed count', () => {
+    expect(
+      partyStateSchema.safeParse({
+        ...validState(),
+        completedParticipationCount: 1,
+        participations: [validTerminalParticipation()],
+        exportStatus: { confirmedAt: null, completedCount: 1 },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('allows a confirmed export status at zero completed participations', () => {
+    expect(
+      partyStateSchema.safeParse({
+        ...validState(),
+        exportStatus: {
+          confirmedAt: '2026-08-02T18:30:00.000Z',
+          completedCount: 0,
+        },
+      }).success,
+    ).toBe(true);
   });
 
   it.each([
@@ -203,7 +226,7 @@ describe('partyStateSchema', () => {
       partyStateSchema.safeParse({
         ...validState(),
         challenge: {
-          ...validState().challenge,
+          current: nextChallenge,
           attempts: [failure, success],
         },
       }).success,
@@ -226,6 +249,63 @@ describe('partyStateSchema', () => {
         },
       }).success,
     ).toBe(false);
+  });
+
+  it('requires current challenge to equal the latest successful successor', () => {
+    const firstSuccessor = nextChallenge;
+    const latestSuccessor = {
+      id: 'challenge-latest',
+      text: 'Faça um brinde para a festa.',
+      author: 'Maria',
+    };
+    const attempts = [
+      {
+        ...validChallengeAttempt(),
+        result: 'success',
+        nextChallenge: firstSuccessor,
+      },
+      {
+        ...validChallengeAttempt(),
+        id: 'challenge-attempt-2',
+        result: 'success',
+        nextChallenge: latestSuccessor,
+      },
+    ];
+
+    expect(
+      partyStateSchema.safeParse({
+        ...validState(),
+        challenge: { current: firstSuccessor, attempts },
+      }).success,
+    ).toBe(false);
+    expect(
+      partyStateSchema.safeParse({
+        ...validState(),
+        challenge: { current: latestSuccessor, attempts },
+      }).success,
+    ).toBe(true);
+  });
+
+  it('allows later failed attempts without changing the successful successor', () => {
+    const attempts = [
+      {
+        ...validChallengeAttempt(),
+        result: 'success',
+        nextChallenge,
+      },
+      {
+        ...validChallengeAttempt(),
+        id: 'challenge-attempt-2',
+        result: 'failure',
+      },
+    ];
+
+    expect(
+      partyStateSchema.safeParse({
+        ...validState(),
+        challenge: { current: nextChallenge, attempts },
+      }).success,
+    ).toBe(true);
   });
 
   it.each(['', 'a'.repeat(25)])(
@@ -281,16 +361,16 @@ describe('partyStateSchema', () => {
 
   it('accepts a canonical score key matching the normalized display nickname', () => {
     expect(
-      partyStateSchema.safeParse({
+      partyStateSchema.parse({
         ...validState(),
         scores: {
           'joão da silva': {
-            displayNickname: 'JOÃO   DA SILVA',
+            displayNickname: '  JOA\u0303O   DA SILVA  ',
             points: 1,
           },
         },
-      }).success,
-    ).toBe(true);
+      }).scores['joão da silva'].displayNickname,
+    ).toBe('JOÃO DA SILVA');
   });
 
   it.each(['', 'a'.repeat(25)])(
@@ -342,7 +422,7 @@ describe('partyStateSchema', () => {
           id: 'answer-1',
           createdAt: '2026-08-02T12:04:00.000Z',
           recordType: 'objective-answer',
-          normalizedNickname: 'joao',
+          normalizedNickname: 'joão',
           displayNickname: 'João',
           contentId: 'quiz-franco-1',
           contentText: 'Qual é a cor favorita do Franco?',
