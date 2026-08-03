@@ -1,0 +1,117 @@
+import { z } from 'zod';
+
+import {
+  bothVoteRecordSchema,
+  challengeAttemptRecordSchema,
+  challengeSnapshotSchema,
+  missionResultRecordSchema,
+  nicknameSchema,
+  objectiveAnswerRecordSchema,
+  prizeResultRecordSchema,
+  terminalParticipationRecordSchema,
+  type ChallengeSnapshot,
+} from './records';
+
+const nonnegativeSafeIntegerSchema = z
+  .number()
+  .int()
+  .min(0)
+  .max(Number.MAX_SAFE_INTEGER);
+
+export const partyCategorySchema = z.enum(['quiz', 'mission', 'prize']);
+
+const settingsSchema = z
+  .object({
+    enabledCategories: z.array(partyCategorySchema).min(1),
+    surpriseEnabled: z.boolean(),
+    reducedMotion: z.boolean(),
+  })
+  .strict()
+  .superRefine(({ enabledCategories }, context) => {
+    if (new Set(enabledCategories).size !== enabledCategories.length) {
+      context.addIssue({
+        code: 'custom',
+        path: ['enabledCategories'],
+        message: 'Enabled categories must be unique',
+      });
+    }
+  });
+
+const scoreSchema = z
+  .object({
+    displayNickname: nicknameSchema,
+    points: nonnegativeSafeIntegerSchema,
+  })
+  .strict();
+
+const challengeStateSchema = z
+  .object({
+    current: challengeSnapshotSchema,
+    attempts: z.array(challengeAttemptRecordSchema),
+  })
+  .strict();
+
+const exportStatusSchema = z
+  .object({
+    confirmedAt: z.string().datetime({ offset: true }).nullable(),
+    completedCount: nonnegativeSafeIntegerSchema,
+  })
+  .strict();
+
+export const partyStateSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    settings: settingsSchema,
+    completedParticipationCount: nonnegativeSafeIntegerSchema,
+    participations: z.array(terminalParticipationRecordSchema),
+    scores: z.record(nicknameSchema, scoreSchema),
+    objectiveAnswers: z.array(objectiveAnswerRecordSchema),
+    bothVotes: z.array(bothVoteRecordSchema),
+    missionResults: z.array(missionResultRecordSchema),
+    prizeResults: z.array(prizeResultRecordSchema),
+    challenge: challengeStateSchema,
+    exportStatus: exportStatusSchema,
+  })
+  .strict()
+  .superRefine((state, context) => {
+    if (
+      state.exportStatus.completedCount > state.completedParticipationCount
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['exportStatus', 'completedCount'],
+        message: 'Export count cannot exceed completed participation count',
+      });
+    }
+  });
+
+export type PartyState = z.infer<typeof partyStateSchema>;
+export type PartyCategory = z.infer<typeof partyCategorySchema>;
+
+export function createDefaultPartyState(
+  challengeSeed: ChallengeSnapshot,
+): PartyState {
+  return partyStateSchema.parse({
+    schemaVersion: 1,
+    settings: {
+      enabledCategories: ['quiz', 'mission', 'prize'],
+      surpriseEnabled: true,
+      reducedMotion: false,
+    },
+    completedParticipationCount: 0,
+    participations: [],
+    scores: {},
+    objectiveAnswers: [],
+    bothVotes: [],
+    missionResults: [],
+    prizeResults: [],
+    challenge: {
+      current: { ...challengeSeed },
+      attempts: [],
+    },
+    exportStatus: {
+      confirmedAt: null,
+      completedCount: 0,
+    },
+  });
+}
