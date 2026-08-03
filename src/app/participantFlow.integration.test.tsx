@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { eventContent } from '../content/eventContent';
 import { createDefaultPartyState, type PartyState } from '../model/partyState';
@@ -36,6 +36,8 @@ async function identify(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText('Apelido'), 'Bia');
   await user.click(screen.getByRole('button', { name: 'Continuar' }));
 }
+
+afterEach(() => vi.restoreAllMocks());
 
 describe('participant flow integration', () => {
   it('finishes a Prize only after explicit delivery and reload returns to Invitation with records', async () => {
@@ -100,8 +102,13 @@ describe('participant flow integration', () => {
     await user.click(screen.getAllByTestId('category-card')[0]);
     await user.click(screen.getByRole('button', { name: 'Cumpriu' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Não consegui salvar');
-    expect(screen.getByRole('heading', { name: 'Sua missão' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    const participantContent = screen.getByTestId('participant-content');
+    expect(participantContent).toHaveTextContent('Sua missão');
+    expect(participantContent).toHaveAttribute('inert');
+    expect(participantContent).toHaveAttribute('aria-hidden', 'true');
+    const retry = screen.getByRole('button', { name: 'Tentar novamente' });
+    await waitFor(() => expect(retry).toHaveFocus());
+    await user.click(retry);
     await waitFor(() => expect(repository.current!.participations).toHaveLength(1));
     expect(repository.current!.missionResults).toHaveLength(1);
   });
@@ -137,5 +144,49 @@ describe('participant flow integration', () => {
     expect(repository.current).toBeNull();
     expect(confirm).toHaveBeenCalledOnce();
     confirm.mockRestore();
+  });
+
+  it('consumes a start requested during load so later Invitation remains visible', async () => {
+    const user = userEvent.setup();
+    const repository = new MemoryAppRepository();
+    let releaseLoad!: (state: PartyState) => void;
+    repository.load = () => new Promise((resolve) => { releaseLoad = resolve; });
+    render(<App repository={repository} random={sequence(0.8, 0.9, 0, 0)} />);
+
+    await user.click(screen.getByRole('button', { name: 'Começar' }));
+    await act(async () => releaseLoad(repository.current!));
+    await user.type(await screen.findByLabelText('Apelido'), 'Bia');
+    await user.click(screen.getByRole('button', { name: 'Continuar' }));
+    await user.click(screen.getByRole('button', { name: 'Girar roleta' }));
+    await user.click(screen.getByRole('button', { name: 'Ver Prêmio' }));
+    await user.click(screen.getAllByTestId('category-card')[0]);
+    await user.click(screen.getByRole('button', { name: 'Prêmio entregue!' }));
+    await user.click(await screen.findByRole('button', { name: 'Próxima pessoa' }));
+
+    expect(screen.getByRole('button', { name: 'Começar' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Apelido')).not.toBeInTheDocument();
+  });
+
+  it('keeps Recovery visible with retry feedback when clear rejects', async () => {
+    const user = userEvent.setup();
+    const repository = new MemoryAppRepository();
+    repository.load = async () => { throw new Error('corrupt'); };
+    let clearAttempts = 0;
+    repository.clear = async () => {
+      clearAttempts += 1;
+      if (clearAttempts === 1) throw new Error('blocked');
+      repository.current = null;
+    };
+    vi.spyOn(globalThis, 'confirm').mockReturnValue(true);
+    render(<App repository={repository} />);
+    expect(await screen.findByRole('heading', { name: 'Recuperar dados' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Limpar e recomeçar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/não foi possível limpar/i);
+    expect(screen.getByRole('button', { name: 'Limpar e recomeçar' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Limpar e recomeçar' }));
+    expect(await screen.findByRole('button', { name: 'Começar' })).toBeInTheDocument();
+    expect(clearAttempts).toBe(2);
   });
 });

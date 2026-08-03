@@ -101,7 +101,7 @@ export function voteBothQuestion(input: VoteBothInput): { state: PartyState; out
   const chosenCount = percentages.find(({ optionId }) => optionId === chosenOptionId)!.count;
   const voteResult = chosenCount === Math.max(...percentages.map(({ count }) => count)) ? 'majority' : 'minority';
   const awardedPoints = voteResult === 'majority' ? 1 as const : 0 as const;
-  const nickname = normalizeAndKeyNickname(input.nickname);
+  const nickname = normalizeAndKeyNickname(input.nickname, state.scores);
   const vote = {
     id: voteRecordId,
     createdAt,
@@ -216,7 +216,7 @@ type TerminalBothResult = {
 export function terminateBothQuiz(input: TerminateBothInput): TerminalBothResult {
   const state = partyStateSchema.parse(input.state);
   const reason = z.enum(['desist', 'exhausted']).parse(input.reason);
-  const nickname = normalizeAndKeyNickname(input.nickname);
+  const nickname = normalizeAndKeyNickname(input.nickname, state.scores);
   const contentId = idSchema.parse(input.contentId);
   const contentText = nonblankTextSchema.parse(input.contentText);
   const terminalRecordId = idSchema.parse(input.terminalRecordId);

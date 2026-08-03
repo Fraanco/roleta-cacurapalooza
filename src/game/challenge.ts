@@ -6,6 +6,7 @@ import { normalizeAndKeyNickname, withNicknamePoints } from './nickname';
 
 const idSchema = z.string().min(1);
 const instantSchema = z.string().datetime({ offset: true });
+const pointSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 
 export const customChallengeTextSchema = z
   .string()
@@ -25,6 +26,8 @@ const commonActionShape = {
   attemptRecordId: idSchema,
   terminalRecordId: idSchema,
   createdAt: instantSchema,
+  startingPoints: pointSchema,
+  currentPoints: pointSchema,
 };
 
 const actionSchema = z.discriminatedUnion('result', [
@@ -44,6 +47,8 @@ type CommonChallengeInput = {
   attemptRecordId: string;
   terminalRecordId: string;
   createdAt: string;
+  startingPoints: number;
+  currentPoints: number;
 };
 
 type CompleteChallengeInput = CommonChallengeInput &
@@ -71,10 +76,15 @@ export function completeChallenge(
     attemptRecordId: input.attemptRecordId,
     terminalRecordId: input.terminalRecordId,
     createdAt: input.createdAt,
+    startingPoints: input.startingPoints,
+    currentPoints: input.currentPoints,
     result: input.result,
     ...('nextChallenge' in input ? { nextChallenge: input.nextChallenge } : {}),
   });
-  const nickname = normalizeAndKeyNickname(action.nickname);
+  const nickname = normalizeAndKeyNickname(action.nickname, state.scores);
+  if (action.currentPoints < action.startingPoints) {
+    throw new RangeError('Current points cannot be below starting points');
+  }
   const current = state.challenge.current;
   const nextChallenge: ChallengeSnapshot | undefined = action.result === 'success'
     ? {
@@ -118,7 +128,7 @@ export function completeChallenge(
     mainCategory: 'mission' as const,
     terminalReason: action.result === 'success' ? 'challenge-success' as const : 'challenge-failure' as const,
     resultCopy,
-    pointsEarned: 0,
+    pointsEarned: action.currentPoints - action.startingPoints,
   };
   const nextState = partyStateSchema.parse({
     ...state,

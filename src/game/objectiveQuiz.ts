@@ -69,7 +69,7 @@ export function answerObjectiveQuestion(input: AnswerObjectiveInput): ObjectiveT
     throw new RangeError('Chosen option must belong to the objective question');
   }
 
-  const nickname = normalizeAndKeyNickname(input.nickname);
+  const nickname = normalizeAndKeyNickname(input.nickname, state.scores);
   const correct = chosenOptionId === question.correctOptionId;
   const answer = {
     id: answerRecordId,
@@ -140,7 +140,7 @@ type TerminateObjectiveInput = {
 
 export function terminateObjectiveQuiz(input: TerminateObjectiveInput): ObjectiveTransition {
   const state = partyStateSchema.parse(input.state);
-  const nickname = normalizeAndKeyNickname(input.nickname);
+  const nickname = normalizeAndKeyNickname(input.nickname, state.scores);
   const contentId = idSchema.parse(input.contentId);
   const contentText = z.string().min(1).refine((text) => text.trim().length > 0).parse(input.contentText);
   const terminalRecordId = idSchema.parse(input.terminalRecordId);

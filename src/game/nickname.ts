@@ -6,11 +6,15 @@ export type NormalizedNickname = {
   normalizedNickname: string;
 };
 
-export function normalizeAndKeyNickname(value: string): NormalizedNickname {
+export function normalizeAndKeyNickname(
+  value: string,
+  scores?: PartyState['scores'],
+): NormalizedNickname {
   const displayNickname = nicknameSchema.parse(value);
+  const normalizedNickname = toCanonicalNicknameKey(displayNickname);
   return {
-    displayNickname,
-    normalizedNickname: toCanonicalNicknameKey(displayNickname),
+    displayNickname: scores?.[normalizedNickname]?.displayNickname ?? displayNickname,
+    normalizedNickname,
   };
 }
 
@@ -23,7 +27,7 @@ export function withNicknamePoints(
     throw new RangeError('Awarded points must be a nonnegative safe integer');
   }
 
-  const { displayNickname, normalizedNickname } = normalizeAndKeyNickname(nickname);
+  const { displayNickname, normalizedNickname } = normalizeAndKeyNickname(nickname, scores);
   const current = scores[normalizedNickname];
   const points = (current?.points ?? 0) + awardedPoints;
   if (!Number.isSafeInteger(points)) {

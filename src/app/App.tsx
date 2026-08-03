@@ -41,16 +41,19 @@ type LoadState =
 
 const browserRepository = new PartyRepository();
 
-function ParticipantApp({ initialState, repository, random, now, createId, autoStart }: {
+function ParticipantApp({ initialState, repository, random, now, createId, autoStart, consumeAutoStart }: {
   initialState: PartyState; repository: AppRepository; random?: () => number;
-  now?: () => string; createId?: () => string; autoStart: boolean;
+  now?: () => string; createId?: () => string; autoStart: boolean; consumeAutoStart: () => void;
 }) {
   const flow = usePartyFlow({ initialState, repository, random, now, createId });
   const { screen, actions, busy } = flow;
 
   useEffect(() => {
-    if (autoStart && screen.type === 'invitation') actions.start();
-  }, [actions, autoStart, screen.type]);
+    if (autoStart && screen.type === 'invitation') {
+      consumeAutoStart();
+      actions.start();
+    }
+  }, [actions, autoStart, consumeAutoStart, screen.type]);
 
   let content;
   switch (screen.type) {
@@ -69,7 +72,11 @@ function ParticipantApp({ initialState, repository, random, now, createId, autoS
     case 'celebration': content = <CelebrationScreen screen={screen} onNext={actions.nextParticipant} />; break;
   }
 
-  return <>{content}{flow.saveError && <SaveErrorOverlay busy={busy} onRetry={actions.retrySave} onCancel={actions.cancelSave} />}</>;
+  return <>
+    <div data-testid="participant-content" inert={flow.saveError ? true : undefined}
+      aria-hidden={flow.saveError ? true : undefined}>{content}</div>
+    {flow.saveError && <SaveErrorOverlay busy={busy} onRetry={actions.retrySave} onCancel={actions.cancelSave} />}
+  </>;
 }
 
 export function App({ repository: repositoryProp, initialState, random, now, createId }: AppProps = {}) {
@@ -109,10 +116,16 @@ export function App({ repository: repositoryProp, initialState, random, now, cre
       }
     }} onClear={async () => {
       if (!globalThis.confirm('Limpar os dados corrompidos e recomeçar?')) return;
-      await repository.clear();
-      setLoadState({ kind: 'ready', state: createDefaultPartyState(eventContent.initialChallenge) });
+      try {
+        await repository.clear();
+        setRecoveryError('');
+        setLoadState({ kind: 'ready', state: createDefaultPartyState(eventContent.initialChallenge) });
+      } catch {
+        setRecoveryError('Não foi possível limpar os dados. Tente novamente.');
+      }
     }} />;
   }
   return <ParticipantApp initialState={loadState.state} repository={repository} random={random}
-    now={now} createId={createId} autoStart={startRequested} />;
+    now={now} createId={createId} autoStart={startRequested}
+    consumeAutoStart={() => setStartRequested(false)} />;
 }

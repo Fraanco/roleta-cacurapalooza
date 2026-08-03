@@ -17,6 +17,8 @@ function baseInput() {
     attemptRecordId: 'attempt-1',
     terminalRecordId: 'terminal-1',
     createdAt,
+    startingPoints: 0,
+    currentPoints: 0,
   };
 }
 
@@ -48,6 +50,15 @@ describe('completeChallenge', () => {
     expect(result.state.completedParticipationCount).toBe(1);
     expect(result.state.scores.joão.points).toBe(0);
     expect(initial.challenge.attempts).toEqual([]);
+  });
+
+  it('carries points already earned in the participation without awarding Challenge points', () => {
+    const result = completeChallenge({
+      ...baseInput(), result: 'failure', startingPoints: 4, currentPoints: 6,
+    });
+
+    expect(result.state.challenge.attempts[0]).toMatchObject({ awardedPoints: 0 });
+    expect(result.state.participations[0]).toMatchObject({ pointsEarned: 2 });
   });
 
   it('uses a suggested successor, authors it with the current display nickname, and updates current exactly', () => {

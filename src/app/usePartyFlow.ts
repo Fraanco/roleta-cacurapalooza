@@ -107,6 +107,8 @@ export function usePartyFlow({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const saveErrorRef = useRef(false);
+  const interactionBlocked = () => busyRef.current || saveErrorRef.current;
 
   const persist = useCallback(async (pending: PendingSave) => {
     if (busyRef.current) return;
@@ -120,6 +122,7 @@ export function usePartyFlow({
       setPendingSave(null);
       setScreen(pending.nextScreen);
     } catch {
+      saveErrorRef.current = true;
       setSaveError('Não consegui salvar');
     } finally {
       busyRef.current = false;
@@ -135,11 +138,11 @@ export function usePartyFlow({
 
   const actions = useMemo(() => ({
     start(): void {
-      if (!busyRef.current) setScreen({ type: 'nickname' });
+      if (!interactionBlocked()) setScreen({ type: 'nickname' });
     },
     submitNickname(value: string): void {
-      if (busyRef.current) return;
-      const { displayNickname, normalizedNickname } = normalizeAndKeyNickname(value);
+      if (interactionBlocked()) return;
+      const { displayNickname, normalizedNickname } = normalizeAndKeyNickname(value, durableState.scores);
       const startingPoints = durableState.scores[normalizedNickname]?.points ?? 0;
       setScreen({
         type: 'wheel', phase: 'ready', nickname: displayNickname,
@@ -149,7 +152,7 @@ export function usePartyFlow({
       });
     },
     spin(): void {
-      if (busyRef.current || screen.type !== 'wheel' || screen.phase !== 'ready') return;
+      if (interactionBlocked() || screen.type !== 'wheel' || screen.phase !== 'ready') return;
       const category = drawCategory(screen.enabledCategories, random());
       const surprise = shouldShowSurprise(
         durableState.settings.surpriseEnabled,
@@ -167,7 +170,7 @@ export function usePartyFlow({
       setScreen({ type: 'wheel', phase: 'revealed', category, ...context });
     },
     async voteSurprise(optionId: string): Promise<void> {
-      if (busyRef.current || screen.type !== 'surprise' || screen.phase !== 'question') return;
+      if (interactionBlocked() || screen.type !== 'surprise' || screen.phase !== 'question') return;
       const context = participant(screen)!;
       const result = voteBothQuestion({
         state: durableState, nickname: screen.nickname, question: screen.question,
@@ -190,11 +193,11 @@ export function usePartyFlow({
       });
     },
     resumeReveal(): void {
-      if (busyRef.current || screen.type !== 'surprise' || screen.phase !== 'result') return;
+      if (interactionBlocked() || screen.type !== 'surprise' || screen.phase !== 'result') return;
       setScreen({ type: 'wheel', phase: 'revealed', category: screen.category, ...participant(screen)! });
     },
     openCategory(): void {
-      if (busyRef.current || screen.type !== 'wheel' || screen.phase !== 'revealed') return;
+      if (interactionBlocked() || screen.type !== 'wheel' || screen.phase !== 'revealed') return;
       const context = participant(screen)!;
       if (screen.category === 'quiz') {
         setScreen({ type: 'category-choice', category: 'quiz', choices: quizChoices, ...context });
@@ -215,7 +218,7 @@ export function usePartyFlow({
       }
     },
     selectCategoryChoice(choiceId: string): void {
-      if (busyRef.current || screen.type !== 'category-choice') return;
+      if (interactionBlocked() || screen.type !== 'category-choice') return;
       const context = participant(screen)!;
       if (screen.category === 'quiz') {
         if (choiceId === 'ambos') {
@@ -240,7 +243,7 @@ export function usePartyFlow({
       }
     },
     async answerObjective(optionId: string): Promise<void> {
-      if (busyRef.current || screen.type !== 'objective-quiz') return;
+      if (interactionBlocked() || screen.type !== 'objective-quiz') return;
       const context = participant(screen)!;
       const result = answerObjectiveQuestion({
         state: durableState, nickname: screen.nickname, question: screen.question,
@@ -274,7 +277,7 @@ export function usePartyFlow({
       }
     },
     async desistObjective(): Promise<void> {
-      if (busyRef.current || screen.type !== 'objective-quiz') return;
+      if (interactionBlocked() || screen.type !== 'objective-quiz') return;
       const context = participant(screen)!;
       const result = terminateObjectiveQuiz({
         state: durableState, nickname: screen.nickname, reason: 'desist', contentId: screen.question.id,
@@ -284,7 +287,7 @@ export function usePartyFlow({
       await persist({ snapshot: result.state, nextScreen: terminalCelebration(context, result.outcome.resultCopy) });
     },
     async voteBoth(optionId: string): Promise<void> {
-      if (busyRef.current || screen.type !== 'both-quiz' || screen.phase !== 'question') return;
+      if (interactionBlocked() || screen.type !== 'both-quiz' || screen.phase !== 'question') return;
       const context = participant(screen)!;
       const result = voteBothQuestion({
         state: durableState, nickname: screen.nickname, question: screen.question, chosenOptionId: optionId,
@@ -308,7 +311,7 @@ export function usePartyFlow({
       });
     },
     async continueBoth(): Promise<void> {
-      if (busyRef.current || screen.type !== 'both-quiz' || screen.phase !== 'result') return;
+      if (interactionBlocked() || screen.type !== 'both-quiz' || screen.phase !== 'result') return;
       const context = participant(screen)!;
       if (screen.terminal) {
         setScreen(terminalCelebration(context, screen.resultCopy));
@@ -328,7 +331,7 @@ export function usePartyFlow({
       }
     },
     async desistBoth(): Promise<void> {
-      if (busyRef.current || screen.type !== 'both-quiz' || screen.phase !== 'question') return;
+      if (interactionBlocked() || screen.type !== 'both-quiz' || screen.phase !== 'question') return;
       const context = participant(screen)!;
       const result = terminateBothQuiz({
         state: durableState, nickname: screen.nickname, reason: 'desist', contentId: screen.question.id,
@@ -338,9 +341,9 @@ export function usePartyFlow({
       await persist({ snapshot: result.state, nextScreen: terminalCelebration(context, result.outcome.resultCopy) });
     },
     async confirmMission(result: 'success' | 'failure'): Promise<void> {
-      if (busyRef.current || screen.type !== 'mission') return;
+      if (interactionBlocked() || screen.type !== 'mission') return;
       const createdAt = now();
-      const nickname = normalizeAndKeyNickname(screen.nickname);
+      const nickname = normalizeAndKeyNickname(screen.nickname, durableState.scores);
       const resultCopy = result === 'success'
         ? 'Missão cumprida! A festa inteira comemora com você.'
         : 'Você entrou na brincadeira e isso já merece aplausos!';
@@ -363,9 +366,9 @@ export function usePartyFlow({
       await persist({ snapshot, nextScreen: terminalCelebration(participant(screen)!, resultCopy) });
     },
     async confirmPrizeDelivered(): Promise<void> {
-      if (busyRef.current || screen.type !== 'prize') return;
+      if (interactionBlocked() || screen.type !== 'prize') return;
       const createdAt = now();
-      const nickname = normalizeAndKeyNickname(screen.nickname);
+      const nickname = normalizeAndKeyNickname(screen.nickname, durableState.scores);
       const resultCopy = 'Prêmio entregue! Você venceu grande nesta rodada.';
       const prizeResult = {
         id: createId(), createdAt, recordType: 'prize-result' as const, ...nickname,
@@ -386,37 +389,43 @@ export function usePartyFlow({
       await persist({ snapshot, nextScreen: terminalCelebration(participant(screen)!, resultCopy) });
     },
     markChallengeSuccess(): void {
-      if (!busyRef.current && screen.type === 'challenge' && screen.phase === 'attempt') {
+      if (!interactionBlocked() && screen.type === 'challenge' && screen.phase === 'attempt') {
         setScreen({ ...screen, phase: 'successor' });
       }
     },
     async confirmChallengeFailure(): Promise<void> {
-      if (busyRef.current || screen.type !== 'challenge') return;
+      if (interactionBlocked() || screen.type !== 'challenge') return;
       const result = completeChallenge({
         state: durableState, nickname: screen.nickname, result: 'failure', attemptRecordId: createId(),
-        terminalRecordId: createId(), createdAt: now(),
+        terminalRecordId: createId(), createdAt: now(), startingPoints: screen.startingPoints,
+        currentPoints: screen.currentPoints,
       });
       await persist({ snapshot: result.state, nextScreen: terminalCelebration(participant(screen)!, result.outcome.resultCopy) });
     },
     async confirmChallengeSuccess(next: { id: string; text: string; source: 'suggested' | 'custom' }): Promise<void> {
-      if (busyRef.current || screen.type !== 'challenge' || screen.phase !== 'successor') return;
+      if (interactionBlocked() || screen.type !== 'challenge' || screen.phase !== 'successor') return;
       const result = completeChallenge({
         state: durableState, nickname: screen.nickname, result: 'success', nextChallenge: next,
         attemptRecordId: createId(), terminalRecordId: createId(), createdAt: now(),
+        startingPoints: screen.startingPoints, currentPoints: screen.currentPoints,
       });
       await persist({ snapshot: result.state, nextScreen: terminalCelebration(participant(screen)!, result.outcome.resultCopy) });
     },
     async retrySave(): Promise<void> {
-      if (pendingSave) await persist(pendingSave);
+      if (pendingSave) {
+        saveErrorRef.current = false;
+        await persist(pendingSave);
+      }
     },
     cancelSave(): void {
       if (busyRef.current) return;
+      saveErrorRef.current = false;
       setPendingSave(null);
       setSaveError(null);
       setScreen({ type: 'invitation' });
     },
     nextParticipant(): void {
-      if (!busyRef.current && screen.type === 'celebration') setScreen({ type: 'invitation' });
+      if (!interactionBlocked() && screen.type === 'celebration') setScreen({ type: 'invitation' });
     },
   }), [createId, durableState, now, pendingSave, persist, random, screen, terminalCelebration]);
 

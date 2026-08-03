@@ -98,6 +98,12 @@ describe('usePartyFlow', () => {
     expect(result.current.screen.type).toBe('mission');
     expect(result.current.saveError).toBe('Não consegui salvar');
     expect(repository.attempts).toHaveLength(1);
+    const pending = result.current.pendingSnapshot;
+
+    await act(() => result.current.actions.confirmMission('failure'));
+    expect(repository.attempts).toHaveLength(1);
+    expect(result.current.pendingSnapshot).toBe(pending);
+    expect(result.current.screen.type).toBe('mission');
 
     await act(() => result.current.actions.retrySave());
     expect(result.current.screen.type).toBe('celebration');
@@ -248,5 +254,27 @@ describe('usePartyFlow', () => {
     expect(repository.attempts).toHaveLength(1);
     expect(repository.saved[0].participations).toHaveLength(1);
     expect(repository.saved[0].completedParticipationCount).toBe(1);
+  });
+
+  it('uses the first accepted nickname spelling in new Mission records', async () => {
+    const repository = new MemoryRepository();
+    const initialState = partyStateSchema.parse({
+      ...createDefaultPartyState(eventContent.initialChallenge),
+      scores: { bia: { displayNickname: 'Bia', points: 2 } },
+    });
+    const { result } = renderHook(() => usePartyFlow({
+      initialState, repository, random: sequence(0.4, 0.9, 0, 0),
+      now: () => '2026-08-03T12:00:00.000Z', createId: ids(),
+    }));
+    act(() => result.current.actions.start());
+    act(() => result.current.actions.submitNickname('BIA'));
+    act(() => result.current.actions.spin());
+    act(() => result.current.actions.openCategory());
+    const choice = result.current.screen.type === 'category-choice' ? result.current.screen.choices[0] : null;
+    act(() => result.current.actions.selectCategoryChoice(choice!.id));
+    await act(() => result.current.actions.confirmMission('success'));
+
+    expect(repository.saved[0].missionResults[0].displayNickname).toBe('Bia');
+    expect(repository.saved[0].participations[0].displayNickname).toBe('Bia');
   });
 });

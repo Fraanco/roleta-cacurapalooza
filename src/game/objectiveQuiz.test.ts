@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { eventContent } from '../content/eventContent';
-import { createDefaultPartyState } from '../model/partyState';
+import { createDefaultPartyState, partyStateSchema } from '../model/partyState';
 import {
   answerObjectiveQuestion,
   selectObjectiveQuestion,
@@ -60,6 +60,20 @@ describe('answerObjectiveQuestion', () => {
     expect(result.state.completedParticipationCount).toBe(0);
     expect(initial).toEqual(state());
     expect(result.state).not.toBe(initial);
+  });
+
+  it('preserves the first accepted display spelling in a repeat nickname record', () => {
+    const initial = partyStateSchema.parse({
+      ...state(),
+      scores: { bia: { displayNickname: 'Bia', points: 3 } },
+    });
+    const result = answerObjectiveQuestion({
+      state: initial, nickname: 'BIA', question, chosenOptionId: question.correctOptionId,
+      answerRecordId: 'answer-repeat', createdAt, startingPoints: 3, currentPoints: 3,
+    });
+
+    expect(result.state.objectiveAnswers[0].displayNickname).toBe('Bia');
+    expect(result.state.scores.bia.displayNickname).toBe('Bia');
   });
 
   it('appends a wrong answer plus exactly one terminal record and increments the count', () => {
