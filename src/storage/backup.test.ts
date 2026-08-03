@@ -18,7 +18,23 @@ const challengeSeed = {
 function stateWithAccents() {
   return {
     ...createDefaultPartyState(challengeSeed),
-    scores: { joao: { displayNickname: 'João', points: 2 } },
+    scores: { 'joão': { displayNickname: 'João', points: 2 } },
+  };
+}
+
+function terminalParticipation(id: string) {
+  return {
+    id,
+    createdAt: '2026-08-02T18:00:00.000Z',
+    recordType: 'terminal-participation' as const,
+    normalizedNickname: 'joao',
+    displayNickname: 'João',
+    contentId: 'quiz-franco-1',
+    contentText: 'Qual é a cor favorita do Franco?',
+    mainCategory: 'quiz' as const,
+    terminalReason: 'objective-wrong' as const,
+    resultCopy: 'Boa tentativa — sua próxima rodada te espera!',
+    pointsEarned: 0,
   };
 }
 
@@ -68,6 +84,69 @@ describe('serializeBackup and parseBackup', () => {
         state: { ...stateWithAccents(), schemaVersion: 2 },
       },
     ],
+    [
+      'a restore candidate with a noncanonical score key',
+      {
+        backupVersion: 1,
+        exportedAt,
+        state: {
+          ...stateWithAccents(),
+          scores: { JOÃO: { displayNickname: 'João', points: 2 } },
+        },
+      },
+    ],
+    [
+      'a restore candidate with a mismatched completed count',
+      {
+        backupVersion: 1,
+        exportedAt,
+        state: { ...stateWithAccents(), completedParticipationCount: 1 },
+      },
+    ],
+    [
+      'a restore candidate with an incoherent terminal reason',
+      {
+        backupVersion: 1,
+        exportedAt,
+        state: {
+          ...stateWithAccents(),
+          completedParticipationCount: 1,
+          participations: [
+            {
+              ...terminalParticipation('participation-invalid'),
+              mainCategory: 'prize',
+              terminalReason: 'objective-wrong',
+            },
+          ],
+        },
+      },
+    ],
+    [
+      'a successful challenge restore candidate without its successor',
+      {
+        backupVersion: 1,
+        exportedAt,
+        state: {
+          ...stateWithAccents(),
+          challenge: {
+            ...stateWithAccents().challenge,
+            attempts: [
+              {
+                id: 'attempt-invalid',
+                createdAt: exportedAt,
+                recordType: 'challenge-attempt',
+                normalizedNickname: 'joao',
+                displayNickname: 'João',
+                contentId: challengeSeed.id,
+                contentText: challengeSeed.text,
+                result: 'success',
+                awardedPoints: 0,
+              },
+            ],
+          },
+        },
+      },
+    ],
   ])('rejects %s', (_label, envelope) => {
     expect(() => parseBackup(JSON.stringify(envelope))).toThrow();
   });
@@ -78,6 +157,11 @@ describe('markBackupConfirmed', () => {
     const state = {
       ...stateWithAccents(),
       completedParticipationCount: 3,
+      participations: [
+        terminalParticipation('participation-1'),
+        terminalParticipation('participation-2'),
+        terminalParticipation('participation-3'),
+      ],
     };
 
     const confirmed = markBackupConfirmed(state, exportedAt);

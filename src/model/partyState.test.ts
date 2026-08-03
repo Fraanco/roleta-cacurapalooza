@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   createDefaultPartyState,
+  normalizedNicknameKeySchema,
   partyStateSchema,
+  toCanonicalNicknameKey,
   type PartyState,
 } from './partyState';
 
@@ -15,6 +17,41 @@ const challengeSeed = {
 function validState(): PartyState {
   return createDefaultPartyState(challengeSeed);
 }
+
+function validTerminalParticipation() {
+  return {
+    id: 'participation-1',
+    createdAt: '2026-08-02T12:05:00.000Z',
+    recordType: 'terminal-participation' as const,
+    normalizedNickname: 'joao',
+    displayNickname: 'Joao',
+    contentId: 'quiz-franco-1',
+    contentText: 'Qual é a cor favorita do Franco?',
+    mainCategory: 'quiz' as const,
+    terminalReason: 'objective-wrong' as const,
+    resultCopy: 'Boa tentativa — a próxima rodada já está te esperando!',
+    pointsEarned: 0,
+  };
+}
+
+function validChallengeAttempt() {
+  return {
+    id: 'challenge-attempt-1',
+    createdAt: '2026-08-02T12:10:00.000Z',
+    recordType: 'challenge-attempt' as const,
+    normalizedNickname: 'joao',
+    displayNickname: 'João',
+    contentId: challengeSeed.id,
+    contentText: challengeSeed.text,
+    awardedPoints: 0 as const,
+  };
+}
+
+const nextChallenge = {
+  id: 'challenge-next',
+  text: 'Imite a risada de alguém da festa.',
+  author: 'João',
+};
 
 describe('createDefaultPartyState', () => {
   it('creates the complete default snapshot around the injected challenge seed', () => {
@@ -84,6 +121,113 @@ describe('partyStateSchema', () => {
     expect(partyStateSchema.safeParse(candidate).success).toBe(false);
   });
 
+  it.each([
+    ['quiz', 'mission-success'],
+    ['quiz', 'challenge-failure'],
+    ['mission', 'objective-wrong'],
+    ['mission', 'both-minority'],
+    ['prize', 'mission-failure'],
+    ['prize', 'challenge-success'],
+  ])(
+    'rejects terminal reason %s/%s category mismatch',
+    (mainCategory, terminalReason) => {
+      const participation = {
+        ...validTerminalParticipation(),
+        mainCategory,
+        terminalReason,
+      };
+
+      expect(
+        partyStateSchema.safeParse({
+          ...validState(),
+          completedParticipationCount: 1,
+          participations: [participation],
+        }).success,
+      ).toBe(false);
+    },
+  );
+
+  it.each([
+    [
+      'a completed count greater than terminal participations',
+      { ...validState(), completedParticipationCount: 1 },
+    ],
+    [
+      'more terminal participations than the completed count',
+      { ...validState(), participations: [validTerminalParticipation()] },
+    ],
+  ])('rejects %s', (_label, candidate) => {
+    expect(partyStateSchema.safeParse(candidate).success).toBe(false);
+  });
+
+  it('rejects a successful challenge attempt without its successor snapshot', () => {
+    expect(
+      partyStateSchema.safeParse({
+        ...validState(),
+        challenge: {
+          ...validState().challenge,
+          attempts: [{ ...validChallengeAttempt(), result: 'success' }],
+        },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects a failed challenge attempt carrying a successor snapshot', () => {
+    expect(
+      partyStateSchema.safeParse({
+        ...validState(),
+        challenge: {
+          ...validState().challenge,
+          attempts: [
+            {
+              ...validChallengeAttempt(),
+              result: 'failure',
+              nextChallenge,
+            },
+          ],
+        },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('accepts result-discriminated challenge attempt snapshots', () => {
+    const failure = { ...validChallengeAttempt(), result: 'failure' };
+    const success = {
+      ...validChallengeAttempt(),
+      id: 'challenge-attempt-2',
+      result: 'success',
+      nextChallenge,
+    };
+
+    expect(
+      partyStateSchema.safeParse({
+        ...validState(),
+        challenge: {
+          ...validState().challenge,
+          attempts: [failure, success],
+        },
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects unknown keys in a successful next challenge snapshot', () => {
+    expect(
+      partyStateSchema.safeParse({
+        ...validState(),
+        challenge: {
+          ...validState().challenge,
+          attempts: [
+            {
+              ...validChallengeAttempt(),
+              result: 'success',
+              nextChallenge: { ...nextChallenge, extra: true },
+            },
+          ],
+        },
+      }).success,
+    ).toBe(false);
+  });
+
   it.each(['', 'a'.repeat(25)])(
     'rejects invalid display and normalized nickname %j',
     (nickname) => {
@@ -108,6 +252,46 @@ describe('partyStateSchema', () => {
       ).toBe(false);
     },
   );
+
+  it('canonicalizes nickname keys with NFC, trimming, collapsed whitespace, and lowercase accents', () => {
+    expect(toCanonicalNicknameKey('  JOÃO\tDA\nSILVA  ')).toBe(
+      'joão da silva',
+    );
+    expect(toCanonicalNicknameKey('JOA\u0303O')).toBe('joão');
+    expect(normalizedNicknameKeySchema.safeParse('joão da silva').success).toBe(
+      true,
+    );
+    expect(normalizedNicknameKeySchema.safeParse(' João  da Silva ').success).toBe(
+      false,
+    );
+  });
+
+  it.each([
+    ['a noncanonical key', 'JOÃO', 'João'],
+    ['a key that mismatches its display nickname', 'maria', 'Ana'],
+    ['an accent-stripped mismatch', 'joao', 'João'],
+  ])('rejects scores with %s', (_label, key, displayNickname) => {
+    expect(
+      partyStateSchema.safeParse({
+        ...validState(),
+        scores: { [key]: { displayNickname, points: 1 } },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('accepts a canonical score key matching the normalized display nickname', () => {
+    expect(
+      partyStateSchema.safeParse({
+        ...validState(),
+        scores: {
+          'joão da silva': {
+            displayNickname: 'JOÃO   DA SILVA',
+            points: 1,
+          },
+        },
+      }).success,
+    ).toBe(true);
+  });
 
   it.each(['', 'a'.repeat(25)])(
     'rejects invalid normalized score key %j',
@@ -151,22 +335,8 @@ describe('partyStateSchema', () => {
     const state = {
       ...validState(),
       completedParticipationCount: 1,
-      participations: [
-        {
-          id: 'participation-1',
-          createdAt: '2026-08-02T12:05:00.000Z',
-          recordType: 'terminal-participation',
-          normalizedNickname: 'joao',
-          displayNickname: 'João',
-          contentId: 'quiz-franco-1',
-          contentText: 'Qual é a cor favorita do Franco?',
-          mainCategory: 'quiz',
-          terminalReason: 'objective-wrong',
-          resultCopy: 'Boa tentativa — a próxima rodada já está te esperando!',
-          pointsEarned: 0,
-        },
-      ],
-      scores: { joao: { displayNickname: 'João', points: 0 } },
+      participations: [validTerminalParticipation()],
+      scores: { 'joão': { displayNickname: 'João', points: 0 } },
       objectiveAnswers: [
         {
           id: 'answer-1',

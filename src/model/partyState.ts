@@ -6,11 +6,15 @@ import {
   challengeSnapshotSchema,
   missionResultRecordSchema,
   nicknameSchema,
+  normalizedNicknameKeySchema,
   objectiveAnswerRecordSchema,
   prizeResultRecordSchema,
   terminalParticipationRecordSchema,
+  toCanonicalNicknameKey,
   type ChallengeSnapshot,
 } from './records';
+
+export { normalizedNicknameKeySchema, toCanonicalNicknameKey } from './records';
 
 const nonnegativeSafeIntegerSchema = z
   .number()
@@ -44,6 +48,20 @@ const scoreSchema = z
   })
   .strict();
 
+const scoresSchema = z
+  .record(normalizedNicknameKeySchema, scoreSchema)
+  .superRefine((scores, context) => {
+    for (const [key, score] of Object.entries(scores)) {
+      if (key !== toCanonicalNicknameKey(score.displayNickname)) {
+        context.addIssue({
+          code: 'custom',
+          path: [key, 'displayNickname'],
+          message: 'Score key must match the normalized display nickname',
+        });
+      }
+    }
+  });
+
 const challengeStateSchema = z
   .object({
     current: challengeSnapshotSchema,
@@ -64,7 +82,7 @@ export const partyStateSchema = z
     settings: settingsSchema,
     completedParticipationCount: nonnegativeSafeIntegerSchema,
     participations: z.array(terminalParticipationRecordSchema),
-    scores: z.record(nicknameSchema, scoreSchema),
+    scores: scoresSchema,
     objectiveAnswers: z.array(objectiveAnswerRecordSchema),
     bothVotes: z.array(bothVoteRecordSchema),
     missionResults: z.array(missionResultRecordSchema),
@@ -74,6 +92,13 @@ export const partyStateSchema = z
   })
   .strict()
   .superRefine((state, context) => {
+    if (state.completedParticipationCount !== state.participations.length) {
+      context.addIssue({
+        code: 'custom',
+        path: ['completedParticipationCount'],
+        message: 'Completed count must equal terminal participation count',
+      });
+    }
     if (
       state.exportStatus.completedCount > state.completedParticipationCount
     ) {

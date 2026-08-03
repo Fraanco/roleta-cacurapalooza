@@ -52,7 +52,7 @@ describe('PartyRepository', () => {
   it('replaces the whole prior snapshot without retaining old fields', async () => {
     const first = {
       ...validState(),
-      scores: { joao: { displayNickname: 'João', points: 3 } },
+      scores: { 'joão': { displayNickname: 'João', points: 3 } },
     };
     const replacement = {
       ...validState(),
