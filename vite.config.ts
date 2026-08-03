@@ -10,6 +10,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: [
         'cacurapalooza-logo.png',
+        'cacurapalooza-logo-runtime.png',
         'icon-192.png',
         'icon-512.png',
         'apple-touch-icon.png',
@@ -18,6 +19,7 @@ export default defineConfig({
         name: 'Roleta Cacurapalooza',
         short_name: 'Cacurapalooza',
         description: 'A roleta oficial da Cacurapalooza.',
+        lang: 'pt-BR',
         theme_color: '#f2380f',
         background_color: '#fff4d6',
         display: 'standalone',

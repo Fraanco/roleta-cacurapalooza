@@ -16,4 +16,17 @@ describe('App', () => {
     ).toBeInTheDocument();
     expect(screen.queryByText('Tudo que o Sol Toca')).not.toBeInTheDocument();
   });
+
+  it('uses an optimized logo rendition with intrinsic dimensions', () => {
+    render(<App />);
+
+    const logo = screen.getByRole('img', { name: /cacurapalooza/i });
+
+    expect(logo).toHaveAttribute(
+      'src',
+      '/roleta-cacurapalooza/cacurapalooza-logo-runtime.png',
+    );
+    expect(logo).toHaveAttribute('width', '1200');
+    expect(logo).toHaveAttribute('height', '900');
+  });
 });

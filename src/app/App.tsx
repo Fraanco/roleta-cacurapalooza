@@ -15,8 +15,11 @@ export function App() {
 
         <img
           className="event-logo"
-          src={`${import.meta.env.BASE_URL}cacurapalooza-logo.png`}
+          src={`${import.meta.env.BASE_URL}cacurapalooza-logo-runtime.png`}
           alt="Cacurapalooza"
+          width="1200"
+          height="900"
+          decoding="async"
         />
 
         <p className="eyebrow">A festa começa na roleta</p>

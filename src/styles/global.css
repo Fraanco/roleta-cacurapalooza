@@ -80,6 +80,8 @@ a:focus-visible {
   display: block;
   width: min(100%, 32rem);
   height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
   filter: drop-shadow(5px 6px 0 rgb(17 17 17 / 35%));
 }
 
@@ -184,6 +186,76 @@ h1 {
 
   .invitation-card {
     box-shadow: 7px 7px 0 var(--color-black);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 820px) {
+  .invitation-shell {
+    padding: 4rem var(--space-6) var(--space-4);
+  }
+
+  .promo-ribbon {
+    min-height: 2.75rem;
+    padding-block: var(--space-2);
+    font-size: clamp(0.9rem, 2.2vh, 1.15rem);
+  }
+
+  .invitation-card {
+    width: min(100%, 59rem);
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(22rem, 1.1fr);
+    gap: var(--space-2) var(--space-5);
+    align-items: center;
+    padding: var(--space-5) var(--space-6);
+  }
+
+  .event-logo {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    width: min(100%, 24rem);
+    align-self: center;
+  }
+
+  .eyebrow,
+  h1,
+  .invitation-copy,
+  .start-button {
+    grid-column: 2;
+  }
+
+  .eyebrow {
+    margin: 0 0 var(--space-1);
+  }
+
+  h1 {
+    padding: var(--space-2) var(--space-4);
+    font-size: clamp(3.25rem, 10vh, 4.75rem);
+  }
+
+  .invitation-copy {
+    margin: var(--space-2) 0;
+    font-size: clamp(0.95rem, 2.4vh, 1.15rem);
+  }
+
+  .start-button {
+    width: 100%;
+    min-height: 3.75rem;
+    padding: var(--space-3) var(--space-5);
+    font-size: clamp(1.5rem, 4vh, 2rem);
+  }
+
+  .sticker {
+    width: 3.5rem;
+    font-size: 2rem;
+  }
+
+  .sticker--left {
+    top: -1rem;
+  }
+
+  .sticker--right {
+    top: auto;
+    bottom: -1rem;
   }
 }
 
