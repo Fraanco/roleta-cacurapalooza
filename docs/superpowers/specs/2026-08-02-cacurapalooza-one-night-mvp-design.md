@@ -42,6 +42,7 @@ As ações terminais são: erro, desistência ou esgotamento no Quiz objetivo; e
 ### 4.1 Quiz Franco ou Lustri
 
 - A categoria Quiz pergunta qual aniversariante a pessoa conhece: Franco, Lustri ou Ambos.
+- Essa escolha aparece como três cards grandes. Depois da seleção, uma pergunta elegível é sorteada e exibida diretamente, sem uma segunda tela de cards.
 - Franco e Lustri usam perguntas objetivas de múltipla escolha.
 - A pessoa continua recebendo perguntas enquanto acerta.
 - Errar ou tocar em “Desistir” encerra a sequência com uma mensagem positiva.
@@ -103,7 +104,7 @@ As ações terminais são: erro, desistência ou esgotamento no Quiz objetivo; e
 - O painel permite ativar ou desativar Quiz, Missão e Prêmio.
 - É permitido deixar somente uma categoria ativa; não é permitido deixar todas desativadas.
 - A roleta pode usar pesos simples configurados no conteúdo, mas todos os resultados recebem tratamento de “melhor prêmio possível”.
-- Após a revelação, aparecem cards de conteúdo da categoria. Quiz e Prêmio mostram duas opções; Missão mostra duas missões comuns e exatamente um Desafio da Última Pessoa.
+- Após a revelação, aparecem cards de escolha. Quiz mostra os três assuntos Franco, Lustri e Ambos; Prêmio mostra duas opções; Missão mostra duas missões comuns e exatamente um Desafio da Última Pessoa.
 - Sorteios e escolhas não precisam ser reproduzidos após recarregamento de uma participação interrompida.
 
 ## 6. Estado local
