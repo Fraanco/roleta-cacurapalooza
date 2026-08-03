@@ -93,6 +93,7 @@ As ações terminais são: erro, desistência ou esgotamento no Quiz objetivo; e
 - Existe um desafio inicial definido no conteúdo do sistema.
 - Sempre que a roleta revelar Missão, aparecem dois cards de missões comuns e exatamente um card do Desafio da Última Pessoa. O card informa apenas que se trata do desafio; o texto aparece depois da escolha.
 - Ao concluir, a pessoa escolhe o próximo desafio entre sugestões do sistema ou escreve um texto próprio.
+- O texto próprio deve ter entre 1 e 160 caracteres após remover espaços nas extremidades.
 - Se não concluir, o desafio atual permanece para a próxima pessoa.
 - A pessoa facilitadora confirma a conclusão. O desafio não concede pontos.
 - Em caso de sucesso, a tentativa concluída e o próximo desafio são salvos na mesma transação; o apelido atual fica registrado como autor do próximo texto.
