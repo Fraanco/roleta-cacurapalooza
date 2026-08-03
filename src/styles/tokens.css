@@ -1,0 +1,28 @@
+:root {
+  --color-orange: #ff6a00;
+  --color-red-orange: #f2380f;
+  --color-pink: #e50070;
+  --color-yellow: #ffd800;
+  --color-blue: #1557d6;
+  --color-turquoise: #06bfc6;
+  --color-lime: #b8e600;
+  --color-black: #111111;
+  --color-cream: #fff4d6;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+
+  --border-thick: 4px solid var(--color-black);
+  --border-heavy: 7px solid var(--color-black);
+  --radius-small: 0.75rem;
+  --radius-large: 2rem;
+
+  --shadow-sticker: 7px 7px 0 var(--color-black);
+  --shadow-panel: 12px 12px 0 var(--color-black);
+  --shadow-press: 3px 3px 0 var(--color-black);
+}

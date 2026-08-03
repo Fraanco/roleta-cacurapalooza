@@ -1,0 +1,197 @@
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  min-height: 100%;
+  background: var(--color-orange);
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  color: var(--color-black);
+  background:
+    radial-gradient(circle at 18% 18%, var(--color-yellow) 0 5%, transparent 5.4%),
+    radial-gradient(circle at 86% 78%, var(--color-turquoise) 0 8%, transparent 8.4%),
+    repeating-radial-gradient(circle at 75% 22%, rgb(17 17 17 / 18%) 0 2px, transparent 2px 10px),
+    linear-gradient(135deg, var(--color-pink) 0 34%, var(--color-red-orange) 34% 68%, var(--color-orange) 68%);
+  font-family: Impact, Haettenschweiler, "Arial Narrow Bold", system-ui, sans-serif;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 5px solid var(--color-blue);
+  outline-offset: 5px;
+}
+
+.invitation-shell {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: clamp(4.5rem, 10vw, 7rem) var(--space-5) var(--space-6);
+  position: relative;
+  overflow: hidden;
+}
+
+.promo-ribbon {
+  position: absolute;
+  top: 0;
+  inset-inline: -2rem;
+  min-height: 3.25rem;
+  display: grid;
+  place-items: center;
+  padding: var(--space-3) var(--space-7);
+  border-block: var(--border-thick);
+  color: var(--color-cream);
+  background: var(--color-black);
+  font-size: clamp(1rem, 2.6vw, 1.5rem);
+  letter-spacing: 0.08em;
+  text-align: center;
+  transform: rotate(-1deg);
+}
+
+.invitation-card {
+  width: min(100%, 46rem);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: clamp(var(--space-5), 6vw, var(--space-7));
+  border: var(--border-heavy);
+  border-radius: var(--radius-large);
+  background:
+    linear-gradient(rgb(255 255 255 / 32%), rgb(255 255 255 / 8%)),
+    var(--color-yellow);
+  box-shadow: var(--shadow-panel);
+  text-align: center;
+}
+
+.event-logo {
+  display: block;
+  width: min(100%, 32rem);
+  height: auto;
+  filter: drop-shadow(5px 6px 0 rgb(17 17 17 / 35%));
+}
+
+.eyebrow {
+  margin: var(--space-2) 0 var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border: var(--border-thick);
+  background: var(--color-lime);
+  box-shadow: var(--shadow-press);
+  font-family: system-ui, sans-serif;
+  font-size: clamp(0.85rem, 2vw, 1.05rem);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transform: rotate(-2deg);
+}
+
+h1 {
+  margin: 0;
+  padding: var(--space-2) var(--space-5);
+  border: var(--border-thick);
+  border-radius: var(--radius-small);
+  color: var(--color-cream);
+  background: var(--color-black);
+  box-shadow: 6px 6px 0 var(--color-pink);
+  font-size: clamp(3.5rem, 13vw, 7rem);
+  line-height: 0.9;
+  letter-spacing: 0.01em;
+  transform: rotate(1deg);
+}
+
+.invitation-copy {
+  max-width: 32rem;
+  margin: var(--space-5) 0;
+  font-family: system-ui, sans-serif;
+  font-size: clamp(1rem, 2.7vw, 1.3rem);
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.start-button {
+  width: min(100%, 24rem);
+  min-height: 4.5rem;
+  padding: var(--space-4) var(--space-6);
+  border: var(--border-heavy);
+  border-radius: 999px;
+  color: var(--color-black);
+  background: var(--color-turquoise);
+  box-shadow: var(--shadow-sticker);
+  cursor: pointer;
+  font-size: clamp(1.6rem, 5vw, 2.4rem);
+  line-height: 1;
+  text-transform: uppercase;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.start-button:hover {
+  background: var(--color-lime);
+  transform: translate(-2px, -2px);
+  box-shadow: 10px 10px 0 var(--color-black);
+}
+
+.start-button:active {
+  transform: translate(5px, 5px);
+  box-shadow: var(--shadow-press);
+}
+
+.sticker {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  width: clamp(3.5rem, 10vw, 5rem);
+  aspect-ratio: 1;
+  place-items: center;
+  border: var(--border-thick);
+  border-radius: 50%;
+  background: var(--color-pink);
+  box-shadow: var(--shadow-sticker);
+  font-size: clamp(2rem, 6vw, 3rem);
+}
+
+.sticker--left {
+  top: 10%;
+  left: clamp(-1.75rem, -4vw, -1rem);
+  color: var(--color-cream);
+  background: var(--color-blue);
+  transform: rotate(-14deg);
+}
+
+.sticker--right {
+  top: 42%;
+  right: clamp(-1.75rem, -4vw, -1rem);
+  color: var(--color-black);
+  background: var(--color-pink);
+  transform: rotate(12deg);
+}
+
+@media (max-width: 480px) {
+  .invitation-shell {
+    padding-inline: var(--space-4);
+  }
+
+  .invitation-card {
+    box-shadow: 7px 7px 0 var(--color-black);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
