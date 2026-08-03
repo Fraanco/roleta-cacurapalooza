@@ -140,6 +140,19 @@ export function usePartyFlow({
     start(): void {
       if (!interactionBlocked()) setScreen({ type: 'nickname' });
     },
+    async updateSettings(settings: PartyState['settings']): Promise<void> {
+      if (interactionBlocked() || screen.type !== 'invitation') return;
+      const snapshot = partyStateSchema.parse({ ...durableState, settings });
+      await persist({ snapshot, nextScreen: screen });
+    },
+    acceptReplacement(next: PartyState): void {
+      const validated = partyStateSchema.parse(next);
+      saveErrorRef.current = false;
+      setPendingSave(null);
+      setSaveError(null);
+      setDurableState(validated);
+      setScreen({ type: 'invitation' });
+    },
     submitNickname(value: string): void {
       if (interactionBlocked()) return;
       const { displayNickname, normalizedNickname } = normalizeAndKeyNickname(value, durableState.scores);

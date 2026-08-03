@@ -5,6 +5,9 @@ import { createDefaultPartyState, type PartyState } from '../model/partyState';
 import { parseBackup } from '../storage/backup';
 import { PartyRepository } from '../storage/PartyRepository';
 import { SaveErrorOverlay } from './components/SaveErrorOverlay';
+import { SpectacleFrame, type SpectacleVariant } from './components/SpectacleFrame';
+import { BackupControls } from './facilitator/BackupControls';
+import { FacilitatorPanel } from './facilitator/FacilitatorPanel';
 import { BothQuizScreen } from './screens/BothQuizScreen';
 import { CategoryChoiceScreen } from './screens/CategoryChoiceScreen';
 import { CelebrationScreen } from './screens/CelebrationScreen';
@@ -18,6 +21,7 @@ import { RecoveryScreen } from './screens/RecoveryScreen';
 import { SurpriseScreen } from './screens/SurpriseScreen';
 import { WheelScreen } from './screens/WheelScreen';
 import { usePartyFlow } from './usePartyFlow';
+import type { PartyFlowScreen } from './usePartyFlow';
 
 export type AppRepository = {
   load(): Promise<PartyState | null>;
@@ -41,12 +45,40 @@ type LoadState =
 
 const browserRepository = new PartyRepository();
 
+function spectacleFor(screen: PartyFlowScreen): { key: string; variant: SpectacleVariant } {
+  switch (screen.type) {
+    case 'wheel':
+      return screen.phase === 'ready'
+        ? { key: 'wheel-ready', variant: 'wheel' }
+        : { key: `wheel-reveal-${screen.category}`, variant: 'reveal' };
+    case 'surprise':
+      return { key: `surprise-${screen.phase}-${screen.question.id}`, variant: 'surprise' };
+    case 'category-choice':
+      return { key: `cards-${screen.category}`, variant: 'cards' };
+    case 'objective-quiz':
+      return { key: `objective-${screen.question.id}`, variant: 'standard' };
+    case 'both-quiz':
+      return { key: `both-${screen.phase}-${screen.question.id}`, variant: screen.phase === 'result' ? 'reveal' : 'standard' };
+    case 'mission':
+      return { key: `mission-${screen.mission.id}`, variant: 'cards' };
+    case 'prize':
+      return { key: `prize-${screen.prize.id}`, variant: 'reveal' };
+    case 'challenge':
+      return { key: `challenge-${screen.phase}`, variant: 'cards' };
+    case 'celebration':
+      return { key: `celebration-${screen.resultCopy}`, variant: 'celebration' };
+    default:
+      return { key: screen.type, variant: 'standard' };
+  }
+}
+
 function ParticipantApp({ initialState, repository, random, now, createId, autoStart, consumeAutoStart }: {
   initialState: PartyState; repository: AppRepository; random?: () => number;
   now?: () => string; createId?: () => string; autoStart: boolean; consumeAutoStart: () => void;
 }) {
   const flow = usePartyFlow({ initialState, repository, random, now, createId });
   const { screen, actions, busy } = flow;
+  const [facilitatorOpen, setFacilitatorOpen] = useState(false);
 
   useEffect(() => {
     if (autoStart && screen.type === 'invitation') {
@@ -57,7 +89,8 @@ function ParticipantApp({ initialState, repository, random, now, createId, autoS
 
   let content;
   switch (screen.type) {
-    case 'invitation': content = <InvitationScreen onStart={actions.start} />; break;
+    case 'invitation': content = <InvitationScreen onStart={actions.start}
+      onFacilitator={() => setFacilitatorOpen(true)} />; break;
     case 'nickname': content = <NicknameScreen onSubmit={actions.submitNickname} />; break;
     case 'wheel': content = <WheelScreen screen={screen} onSpin={actions.spin} onOpen={actions.openCategory} busy={busy} />; break;
     case 'surprise': content = <SurpriseScreen screen={screen} onVote={actions.voteSurprise} onResume={actions.resumeReveal} busy={busy} />; break;
@@ -72,9 +105,29 @@ function ParticipantApp({ initialState, repository, random, now, createId, autoS
     case 'celebration': content = <CelebrationScreen screen={screen} onNext={actions.nextParticipant} />; break;
   }
 
+  if (facilitatorOpen && screen.type === 'invitation') {
+    return <>
+      <div inert={flow.saveError ? true : undefined} aria-hidden={flow.saveError ? true : undefined}>
+        <FacilitatorPanel state={flow.durableState} onSaveSettings={actions.updateSettings}
+          onClose={() => setFacilitatorOpen(false)}>
+          <BackupControls state={flow.durableState} repository={repository}
+            onStateChange={actions.acceptReplacement} now={now} />
+        </FacilitatorPanel>
+      </div>
+      {flow.saveError && <SaveErrorOverlay busy={busy}
+        onRetry={actions.retrySave} onCancel={actions.cancelSave} />}
+    </>;
+  }
+
+  const spectacle = spectacleFor(screen);
+
   return <>
-    <div data-testid="participant-content" inert={flow.saveError ? true : undefined}
-      aria-hidden={flow.saveError ? true : undefined}>{content}</div>
+    <SpectacleFrame sequenceKey={spectacle.key} variant={spectacle.variant}
+      reducedMotion={flow.durableState.settings.reducedMotion}>
+      <div data-testid="participant-content" data-screen={screen.type}
+        inert={flow.saveError ? true : undefined}
+        aria-hidden={flow.saveError ? true : undefined}>{content}</div>
+    </SpectacleFrame>
     {flow.saveError && <SaveErrorOverlay busy={busy} onRetry={actions.retrySave} onCancel={actions.cancelSave} />}
   </>;
 }
@@ -102,7 +155,9 @@ export function App({ repository: repositoryProp, initialState, random, now, cre
   }, [initialState, repository]);
 
   if (loadState.kind === 'loading') {
-    return <InvitationScreen onStart={() => setStartRequested(true)} />;
+    return <SpectacleFrame sequenceKey="loading-invitation">
+      <InvitationScreen onStart={() => setStartRequested(true)} />
+    </SpectacleFrame>;
   }
   if (loadState.kind === 'recovery') {
     return <RecoveryScreen error={recoveryError || loadState.error} onRestore={async (serialized) => {
@@ -115,7 +170,6 @@ export function App({ repository: repositoryProp, initialState, random, now, cre
         setRecoveryError('Backup inválido ou não foi possível restaurar.');
       }
     }} onClear={async () => {
-      if (!globalThis.confirm('Limpar os dados corrompidos e recomeçar?')) return;
       try {
         await repository.clear();
         setRecoveryError('');

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { eventContent } from '../content/eventContent';
 import { createDefaultPartyState, type PartyState } from '../model/partyState';
 import { App, type AppRepository } from './App';
+import { RESET_CONFIRMATION } from './facilitator/BackupControls';
 
 class MemoryAppRepository implements AppRepository {
   current: PartyState | null;
@@ -132,18 +133,20 @@ describe('participant flow integration', () => {
     expect(repository.current!.participations).toHaveLength(1);
   });
 
-  it('blocks a corrupt initial snapshot on Recovery and can explicitly clear it', async () => {
+  it('blocks a corrupt initial snapshot and clears only after exact typed confirmation', async () => {
     const user = userEvent.setup();
     const repository = new MemoryAppRepository();
     repository.load = async () => { throw new Error('corrupt'); };
-    const confirm = vi.spyOn(globalThis, 'confirm').mockReturnValue(true);
     render(<App repository={repository} />);
     expect(await screen.findByRole('heading', { name: 'Recuperar dados' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Limpar e recomeçar' }));
+    expect(screen.getByText(/nenhum dado foi apagado automaticamente/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Preparar limpeza' }));
+    const confirmClear = screen.getByRole('button', { name: 'Limpar e recomeçar' });
+    expect(confirmClear).toBeDisabled();
+    await user.type(screen.getByLabelText(`Digite ${RESET_CONFIRMATION}`), RESET_CONFIRMATION);
+    await user.click(confirmClear);
     expect(await screen.findByRole('button', { name: 'Começar' })).toBeInTheDocument();
     expect(repository.current).toBeNull();
-    expect(confirm).toHaveBeenCalledOnce();
-    confirm.mockRestore();
   });
 
   it('consumes a start requested during load so later Invitation remains visible', async () => {
@@ -177,10 +180,11 @@ describe('participant flow integration', () => {
       if (clearAttempts === 1) throw new Error('blocked');
       repository.current = null;
     };
-    vi.spyOn(globalThis, 'confirm').mockReturnValue(true);
     render(<App repository={repository} />);
     expect(await screen.findByRole('heading', { name: 'Recuperar dados' })).toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: 'Preparar limpeza' }));
+    await user.type(screen.getByLabelText(`Digite ${RESET_CONFIRMATION}`), RESET_CONFIRMATION);
     await user.click(screen.getByRole('button', { name: 'Limpar e recomeçar' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/não foi possível limpar/i);
     expect(screen.getByRole('button', { name: 'Limpar e recomeçar' })).toBeInTheDocument();
