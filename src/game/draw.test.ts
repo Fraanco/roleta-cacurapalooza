@@ -16,12 +16,17 @@ describe('drawCategory', () => {
     expect(drawCategory([category], 0.999)).toBe(category);
   });
 
-  it('uses uniform boundaries over enabled categories only', () => {
-    const enabled = ['quiz', 'prize'] as const;
-    expect(drawCategory(enabled, 0)).toBe('quiz');
-    expect(drawCategory(enabled, 0.499999)).toBe('quiz');
-    expect(drawCategory(enabled, 0.5)).toBe('prize');
-    expect(drawCategory(enabled, 0.999999)).toBe('prize');
+  it('keeps Prize at five percent and shares the remainder between common categories', () => {
+    expect(drawCategory(['quiz', 'mission', 'prize'], 0)).toBe('prize');
+    expect(drawCategory(['quiz', 'mission', 'prize'], 0.049999)).toBe('prize');
+    expect(drawCategory(['quiz', 'mission', 'prize'], 0.05)).toBe('quiz');
+    expect(drawCategory(['quiz', 'mission', 'prize'], 0.524999)).toBe('quiz');
+    expect(drawCategory(['quiz', 'mission', 'prize'], 0.525)).toBe('mission');
+    expect(drawCategory(['quiz', 'mission', 'prize'], 0.999999)).toBe('mission');
+    expect(drawCategory(['mission', 'prize'], 0.049999)).toBe('prize');
+    expect(drawCategory(['mission', 'prize'], 0.05)).toBe('mission');
+    expect(drawCategory(['quiz', 'mission'], 0.499999)).toBe('quiz');
+    expect(drawCategory(['quiz', 'mission'], 0.5)).toBe('mission');
   });
 });
 

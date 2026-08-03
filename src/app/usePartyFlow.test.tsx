@@ -45,18 +45,20 @@ describe('usePartyFlow', () => {
     expect(result.current.screen).toMatchObject({ type: 'wheel', nickname: 'Bia', phase: 'ready' });
   });
 
-  it('fixes a category draw and exposes exactly the three Quiz subject cards', () => {
+  it('keeps the category hidden while spinning, then reveals the same Quiz result', () => {
     const repository = new MemoryRepository();
     const initialState = createDefaultPartyState(eventContent.initialChallenge);
     const { result } = renderHook(() => usePartyFlow({
       initialState,
       repository,
-      random: sequence(0, 0.9),
+      random: sequence(0.1, 0.9),
     }));
 
     act(() => result.current.actions.start());
     act(() => result.current.actions.submitNickname('Bia'));
     act(() => result.current.actions.spin());
+    expect(result.current.screen).toMatchObject({ type: 'wheel', phase: 'spinning', category: 'quiz' });
+    act(() => result.current.actions.finishSpin());
     expect(result.current.screen).toMatchObject({ type: 'wheel', phase: 'revealed', category: 'quiz' });
 
     act(() => result.current.actions.openCategory());
@@ -71,6 +73,27 @@ describe('usePartyFlow', () => {
     });
   });
 
+  it('opens the rare Shot directly without prize cards', () => {
+    const repository = new MemoryRepository();
+    const initialState = createDefaultPartyState(eventContent.initialChallenge);
+    const { result } = renderHook(() => usePartyFlow({
+      initialState,
+      repository,
+      random: sequence(0.01, 0.9),
+    }));
+
+    act(() => result.current.actions.start());
+    act(() => result.current.actions.submitNickname('Bia'));
+    act(() => result.current.actions.spin());
+    expect(result.current.screen).toMatchObject({ type: 'wheel', phase: 'spinning', category: 'prize' });
+    act(() => result.current.actions.finishSpin());
+    act(() => result.current.actions.openCategory());
+    expect(result.current.screen).toMatchObject({
+      type: 'prize',
+      prize: { text: 'Você ganhou um shot!' },
+    });
+  });
+
   it('keeps the Mission screen and exact pending snapshot on failure, then retries without duplication', async () => {
     const repository = new MemoryRepository();
     repository.failNext = true;
@@ -78,7 +101,7 @@ describe('usePartyFlow', () => {
     const { result } = renderHook(() => usePartyFlow({
       initialState,
       repository,
-      random: sequence(0.4, 0.9, 0, 0),
+      random: sequence(0.8, 0.9, 0, 0),
       now: () => '2026-08-03T12:00:00.000Z',
       createId: ids(),
     }));
@@ -86,6 +109,7 @@ describe('usePartyFlow', () => {
     act(() => result.current.actions.start());
     act(() => result.current.actions.submitNickname('Bia'));
     act(() => result.current.actions.spin());
+    act(() => result.current.actions.finishSpin());
     act(() => result.current.actions.openCategory());
     const choice = result.current.screen.type === 'category-choice'
       ? result.current.screen.choices.find(({ kind }) => kind === 'mission')
@@ -120,7 +144,7 @@ describe('usePartyFlow', () => {
     const { result } = renderHook(() => usePartyFlow({
       initialState,
       repository,
-      random: sequence(0.8, 0, 0),
+      random: sequence(0.01, 0, 0),
       now: () => '2026-08-03T12:00:00.000Z',
       createId: ids(),
     }));
@@ -128,6 +152,7 @@ describe('usePartyFlow', () => {
     act(() => result.current.actions.start());
     act(() => result.current.actions.submitNickname('Bia'));
     act(() => result.current.actions.spin());
+    act(() => result.current.actions.finishSpin());
     expect(result.current.screen).toMatchObject({ type: 'surprise', category: 'prize' });
     const question = result.current.screen.type === 'surprise' ? result.current.screen.question : null;
 
@@ -147,7 +172,7 @@ describe('usePartyFlow', () => {
     const { result } = renderHook(() => usePartyFlow({
       initialState,
       repository,
-      random: sequence(0, 0.9, 0, 0),
+      random: sequence(0.1, 0.9, 0, 0),
       now: () => '2026-08-03T12:00:00.000Z',
       createId: ids(),
     }));
@@ -155,6 +180,7 @@ describe('usePartyFlow', () => {
     act(() => result.current.actions.start());
     act(() => result.current.actions.submitNickname('Bia'));
     act(() => result.current.actions.spin());
+    act(() => result.current.actions.finishSpin());
     act(() => result.current.actions.openCategory());
     act(() => result.current.actions.selectCategoryChoice('franco'));
     expect(result.current.screen.type).toBe('objective-quiz');
@@ -180,7 +206,7 @@ describe('usePartyFlow', () => {
     const { result } = renderHook(() => usePartyFlow({
       initialState,
       repository,
-      random: sequence(0, 0.9, 0),
+      random: sequence(0.1, 0.9, 0),
       now: () => '2026-08-03T12:00:00.000Z',
       createId: ids(),
     }));
@@ -188,6 +214,7 @@ describe('usePartyFlow', () => {
     act(() => result.current.actions.start());
     act(() => result.current.actions.submitNickname('Bia'));
     act(() => result.current.actions.spin());
+    act(() => result.current.actions.finishSpin());
     act(() => result.current.actions.openCategory());
     act(() => result.current.actions.selectCategoryChoice('ambos'));
     const question = result.current.screen.type === 'both-quiz' ? result.current.screen.question : null;
@@ -206,7 +233,7 @@ describe('usePartyFlow', () => {
     const { result } = renderHook(() => usePartyFlow({
       initialState,
       repository,
-      random: sequence(0.8, 0.9, 0, 0),
+      random: sequence(0.01, 0.9),
       now: () => '2026-08-03T12:00:00.000Z',
       createId: ids(),
     }));
@@ -214,9 +241,8 @@ describe('usePartyFlow', () => {
     act(() => result.current.actions.start());
     act(() => result.current.actions.submitNickname('Bia'));
     act(() => result.current.actions.spin());
+    act(() => result.current.actions.finishSpin());
     act(() => result.current.actions.openCategory());
-    const choice = result.current.screen.type === 'category-choice' ? result.current.screen.choices[0] : null;
-    act(() => result.current.actions.selectCategoryChoice(choice!.id));
     expect(result.current.screen.type).toBe('prize');
     expect(repository.saved).toHaveLength(0);
 
@@ -239,12 +265,13 @@ describe('usePartyFlow', () => {
       })),
     });
     const { result } = renderHook(() => usePartyFlow({
-      initialState, repository, random: sequence(0, 0.9, 0),
+      initialState, repository, random: sequence(0.1, 0.9, 0),
       now: () => '2026-08-03T12:00:00.000Z', createId: ids(),
     }));
     act(() => result.current.actions.start());
     act(() => result.current.actions.submitNickname('Bia'));
     act(() => result.current.actions.spin());
+    act(() => result.current.actions.finishSpin());
     act(() => result.current.actions.openCategory());
     act(() => result.current.actions.selectCategoryChoice('ambos'));
     await act(() => result.current.actions.voteBoth(question.options[1].id));
@@ -263,12 +290,13 @@ describe('usePartyFlow', () => {
       scores: { bia: { displayNickname: 'Bia', points: 2 } },
     });
     const { result } = renderHook(() => usePartyFlow({
-      initialState, repository, random: sequence(0.4, 0.9, 0, 0),
+      initialState, repository, random: sequence(0.8, 0.9, 0, 0),
       now: () => '2026-08-03T12:00:00.000Z', createId: ids(),
     }));
     act(() => result.current.actions.start());
     act(() => result.current.actions.submitNickname('BIA'));
     act(() => result.current.actions.spin());
+    act(() => result.current.actions.finishSpin());
     act(() => result.current.actions.openCategory());
     const choice = result.current.screen.type === 'category-choice' ? result.current.screen.choices[0] : null;
     act(() => result.current.actions.selectCategoryChoice(choice!.id));

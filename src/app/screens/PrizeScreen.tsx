@@ -5,6 +5,7 @@ export function PrizeScreen({ screen, onDelivered, busy }: {
   onDelivered: () => void; busy: boolean;
 }) {
   return <main className="flow-shell prize-shell"><section className="flow-card"><p className="eyebrow">Vitória gigante</p>
-    <h2>Seu prêmio</h2><p className="question-copy">{screen.prize.text}</p>
-    <button className="action-button" disabled={busy} onClick={onDelivered}>Prêmio entregue!</button></section></main>;
+    <h2>SHOT!</h2><p className="question-copy">{screen.prize.text}</p>
+    <p>A pessoa facilitadora vai entregar seu shot agora.</p>
+    <button className="action-button" disabled={busy} onClick={onDelivered}>Shot entregue!</button></section></main>;
 }

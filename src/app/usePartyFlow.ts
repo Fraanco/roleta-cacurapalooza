@@ -9,7 +9,7 @@ import {
 } from '../content/eventContent';
 import { selectBothQuestion, terminateBothQuiz, voteBothQuestion, type BothPercentage } from '../game/bothQuiz';
 import { completeChallenge } from '../game/challenge';
-import { drawCategory, drawMissionChoices, drawPrizeChoices, shouldShowSurprise } from '../game/draw';
+import { drawCategory, drawMissionChoices, shouldShowSurprise } from '../game/draw';
 import { normalizeAndKeyNickname, withNicknamePoints } from '../game/nickname';
 import { answerObjectiveQuestion, selectObjectiveQuestion, terminateObjectiveQuiz } from '../game/objectiveQuiz';
 import { partyStateSchema, type PartyCategory, type PartyState } from '../model/partyState';
@@ -34,12 +34,14 @@ export type QuizChoice = {
 export type MissionCard =
   | { id: string; label: string; kind: 'mission'; mission: Mission }
   | { id: 'challenge-sentinel'; label: 'Desafio da Última Pessoa'; kind: 'challenge' };
-export type PrizeCard = { id: string; label: string; kind: 'prize'; prize: Prize };
-
 export type PartyFlowScreen =
   | { type: 'invitation' }
   | { type: 'nickname' }
   | ({ type: 'wheel'; phase: 'ready'; enabledCategories: PartyCategory[] } & ParticipantContext)
+  | ({
+      type: 'wheel'; phase: 'spinning'; category: PartyCategory;
+      surpriseQuestion: BothQuestion | null;
+    } & ParticipantContext)
   | ({ type: 'wheel'; phase: 'revealed'; category: PartyCategory } & ParticipantContext)
   | ({ type: 'surprise'; phase: 'question'; category: PartyCategory; question: BothQuestion } & ParticipantContext)
   | ({
@@ -48,7 +50,6 @@ export type PartyFlowScreen =
     } & ParticipantContext)
   | ({ type: 'category-choice'; category: 'quiz'; choices: QuizChoice[] } & ParticipantContext)
   | ({ type: 'category-choice'; category: 'mission'; choices: MissionCard[] } & ParticipantContext)
-  | ({ type: 'category-choice'; category: 'prize'; choices: PrizeCard[] } & ParticipantContext)
   | ({ type: 'objective-quiz'; phase: 'question'; subject: 'franco' | 'lustri'; question: ObjectiveQuestion } & ParticipantContext)
   | ({
       type: 'both-quiz'; phase: 'question'; question: BothQuestion;
@@ -173,14 +174,26 @@ export function usePartyFlow({
         random(),
       );
       const context = participant(screen)!;
+      let surpriseQuestion: BothQuestion | null = null;
       if (surprise) {
         const selection = selectBothQuestion(eventContent.bothQuestions, context.seenBothIds, random());
         if (selection.status === 'selected') {
-          setScreen({ type: 'surprise', phase: 'question', category, question: selection.value, ...context });
-          return;
+          surpriseQuestion = selection.value;
         }
       }
-      setScreen({ type: 'wheel', phase: 'revealed', category, ...context });
+      setScreen({ type: 'wheel', phase: 'spinning', category, surpriseQuestion, ...context });
+    },
+    finishSpin(): void {
+      if (interactionBlocked() || screen.type !== 'wheel' || screen.phase !== 'spinning') return;
+      const context = participant(screen)!;
+      if (screen.surpriseQuestion) {
+        setScreen({
+          type: 'surprise', phase: 'question', category: screen.category,
+          question: screen.surpriseQuestion, ...context,
+        });
+        return;
+      }
+      setScreen({ type: 'wheel', phase: 'revealed', category: screen.category, ...context });
     },
     async voteSurprise(optionId: string): Promise<void> {
       if (interactionBlocked() || screen.type !== 'surprise' || screen.phase !== 'question') return;
@@ -223,11 +236,7 @@ export function usePartyFlow({
           : [];
         setScreen({ type: 'category-choice', category: 'mission', choices, ...context });
       } else {
-        const drawn = drawPrizeChoices(eventContent.prizes, [random(), random()]);
-        const choices: PrizeCard[] = drawn.status === 'selected'
-          ? drawn.choices.map((prize) => ({ id: prize.id, label: prize.text, kind: 'prize', prize }))
-          : [];
-        setScreen({ type: 'category-choice', category: 'prize', choices, ...context });
+        setScreen({ type: 'prize', prize: eventContent.prizes[0], ...context });
       }
     },
     selectCategoryChoice(choiceId: string): void {
@@ -250,9 +259,6 @@ export function usePartyFlow({
         const choice = screen.choices.find(({ id }) => id === choiceId);
         if (choice?.kind === 'mission') setScreen({ type: 'mission', mission: choice.mission, ...context });
         if (choice?.kind === 'challenge') setScreen({ type: 'challenge', phase: 'attempt', ...context });
-      } else {
-        const choice = screen.choices.find(({ id }) => id === choiceId);
-        if (choice) setScreen({ type: 'prize', prize: choice.prize, ...context });
       }
     },
     async answerObjective(optionId: string): Promise<void> {
@@ -382,7 +388,7 @@ export function usePartyFlow({
       if (interactionBlocked() || screen.type !== 'prize') return;
       const createdAt = now();
       const nickname = normalizeAndKeyNickname(screen.nickname, durableState.scores);
-      const resultCopy = 'Prêmio entregue! Você venceu grande nesta rodada.';
+      const resultCopy = 'Shot entregue! Você venceu grande nesta rodada.';
       const prizeResult = {
         id: createId(), createdAt, recordType: 'prize-result' as const, ...nickname,
         contentId: screen.prize.id, contentText: screen.prize.text, result: 'delivered' as const,

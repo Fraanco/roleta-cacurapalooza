@@ -7,6 +7,7 @@ type SpectacleFrameProps = {
   sequenceKey: string;
   variant?: SpectacleVariant;
   reducedMotion?: boolean;
+  durationMs?: number;
   onSequenceComplete?: () => void;
 };
 
@@ -14,7 +15,7 @@ const FULL_SEQUENCE_MS = 1_800;
 const REDUCED_SEQUENCE_MS = 200;
 
 export function SpectacleFrame({ children, sequenceKey, variant = 'standard',
-  reducedMotion = false, onSequenceComplete }: SpectacleFrameProps) {
+  reducedMotion = false, durationMs = FULL_SEQUENCE_MS, onSequenceComplete }: SpectacleFrameProps) {
   const [completedKey, setCompletedKey] = useState<string | null>(null);
   const active = completedKey !== sequenceKey;
   const finish = useCallback(() => {
@@ -24,9 +25,9 @@ export function SpectacleFrame({ children, sequenceKey, variant = 'standard',
 
   useEffect(() => {
     if (!active) return;
-    const timer = globalThis.setTimeout(finish, reducedMotion ? REDUCED_SEQUENCE_MS : FULL_SEQUENCE_MS);
+    const timer = globalThis.setTimeout(finish, reducedMotion ? REDUCED_SEQUENCE_MS : durationMs);
     return () => globalThis.clearTimeout(timer);
-  }, [active, finish, reducedMotion]);
+  }, [active, durationMs, finish, reducedMotion]);
 
   return <div data-testid="spectacle-frame" data-variant={variant}
     data-motion={reducedMotion ? 'reduced' : 'full'}

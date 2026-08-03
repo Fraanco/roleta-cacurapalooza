@@ -47,9 +47,9 @@ const browserRepository = new PartyRepository();
 function spectacleFor(screen: PartyFlowScreen): { key: string; variant: SpectacleVariant } {
   switch (screen.type) {
     case 'wheel':
-      return screen.phase === 'ready'
-        ? { key: 'wheel-ready', variant: 'wheel' }
-        : { key: `wheel-reveal-${screen.category}`, variant: 'reveal' };
+      if (screen.phase === 'ready') return { key: 'wheel-ready', variant: 'wheel' };
+      if (screen.phase === 'spinning') return { key: `wheel-spinning-${screen.category}`, variant: 'wheel' };
+      return { key: `wheel-reveal-${screen.category}`, variant: 'reveal' };
     case 'surprise':
       return { key: `surprise-${screen.phase}-${screen.question.id}`, variant: 'surprise' };
     case 'category-choice':
@@ -122,7 +122,10 @@ function ParticipantApp({ initialState, repository, random, now, createId, autoS
 
   return <>
     <SpectacleFrame sequenceKey={spectacle.key} variant={spectacle.variant}
-      reducedMotion={flow.durableState.settings.reducedMotion}>
+      reducedMotion={flow.durableState.settings.reducedMotion}
+      durationMs={screen.type === 'wheel' && screen.phase === 'spinning' ? 2_500 : undefined}
+      onSequenceComplete={screen.type === 'wheel' && screen.phase === 'spinning'
+        ? actions.finishSpin : undefined}>
       <div data-testid="participant-content" data-screen={screen.type}
         inert={flow.saveError ? true : undefined}
         aria-hidden={flow.saveError ? true : undefined}>{content}</div>

@@ -18,7 +18,17 @@ export function drawCategory(enabledCategories: readonly PartyCategory[], number
   if (enabledCategories.length === 0) {
     throw new RangeError('At least one category must be enabled');
   }
-  return enabledCategories[indexForLength(number, enabledCategories.length)];
+  validateRandomNumber(number);
+  if (enabledCategories.length === 1) return enabledCategories[0];
+
+  const commonCategories = enabledCategories.filter((category) => category !== 'prize');
+  if (!enabledCategories.includes('prize')) {
+    return commonCategories[indexForLength(number, commonCategories.length)];
+  }
+  if (number < 0.05) return 'prize';
+
+  const commonNumber = (number - 0.05) / 0.95;
+  return commonCategories[indexForLength(commonNumber, commonCategories.length)];
 }
 
 export function shouldShowSurprise(

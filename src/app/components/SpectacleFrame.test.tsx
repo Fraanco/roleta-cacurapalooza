@@ -54,7 +54,7 @@ describe('SpectacleFrame', () => {
       async replace(next) { state = next; },
     };
     const random = vi.fn()
-      .mockReturnValueOnce(0.8)
+      .mockReturnValueOnce(0.01)
       .mockReturnValueOnce(0.9);
     render(<App initialState={state} repository={repository} random={random} />);
 
@@ -66,12 +66,13 @@ describe('SpectacleFrame', () => {
     await user.click(screen.getByRole('button', { name: 'Continuar' }));
     expect(screen.getByTestId('wheel-visual')).toHaveAttribute('data-phase', 'ready');
     await user.click(screen.getByRole('button', { name: 'Girar roleta' }));
-    expect(screen.getByTestId('wheel-visual')).toHaveAttribute('data-category', 'prize');
-    expect(screen.getByRole('button', { name: 'Ver Prêmio' })).toBeInTheDocument();
+    expect(screen.getByTestId('wheel-visual')).toHaveAttribute('data-phase', 'spinning');
+    expect(screen.getByTestId('wheel-visual')).not.toHaveAttribute('data-category');
     const callsAfterDraw = random.mock.calls.length;
     await user.click(screen.getByRole('button', { name: 'Pular animação' }));
 
     expect(random).toHaveBeenCalledTimes(callsAfterDraw);
+    expect(screen.getByTestId('wheel-visual')).toHaveAttribute('data-category', 'prize');
     expect(screen.getByRole('button', { name: 'Ver Prêmio' })).toBeInTheDocument();
     expect(screen.getByTestId('spectacle-frame')).toHaveAttribute('data-variant', 'reveal');
   });

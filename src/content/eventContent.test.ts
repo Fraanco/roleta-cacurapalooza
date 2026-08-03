@@ -9,7 +9,7 @@ describe('event content', () => {
     expect(eventContent.objectiveQuestions.filter(({ subject }) => subject === 'lustri')).toHaveLength(5);
     expect(eventContent.bothQuestions.length).toBeGreaterThanOrEqual(8);
     expect(eventContent.missions.length).toBeGreaterThanOrEqual(6);
-    expect(eventContent.prizes.length).toBeGreaterThanOrEqual(6);
+    expect(eventContent.prizes).toEqual([{ id: 'prize-shot', text: 'Você ganhou um shot!' }]);
     expect(eventContent.challengeSuggestions.length).toBeGreaterThanOrEqual(6);
     expect(eventContentSchema.parse(eventContent)).toEqual(eventContent);
   });

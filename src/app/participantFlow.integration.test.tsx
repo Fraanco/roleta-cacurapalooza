@@ -37,21 +37,25 @@ async function identify(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Continuar' }));
 }
 
+async function spinAndSkip(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Girar roleta' }));
+  await user.click(screen.getByRole('button', { name: 'Pular animação' }));
+}
+
 afterEach(() => vi.restoreAllMocks());
 
 describe('participant flow integration', () => {
   it('finishes a Prize only after explicit delivery and reload returns to Invitation with records', async () => {
     const user = userEvent.setup();
     const repository = new MemoryAppRepository();
-    const view = render(<App repository={repository} random={sequence(0.8, 0.9, 0, 0)} />);
+    const view = render(<App repository={repository} random={sequence(0.01, 0.9)} />);
     await screen.findByRole('button', { name: 'Começar' });
     await identify(user);
-    await user.click(screen.getByRole('button', { name: 'Girar roleta' }));
+    await spinAndSkip(user);
     await user.click(screen.getByRole('button', { name: 'Ver Prêmio' }));
-    await user.click(screen.getAllByTestId('category-card')[0]);
 
     expect(repository.current!.participations).toHaveLength(0);
-    await user.click(screen.getByRole('button', { name: 'Prêmio entregue!' }));
+    await user.click(screen.getByRole('button', { name: 'Shot entregue!' }));
     expect(await screen.findByRole('heading', { name: /rodada completa/i })).toBeInTheDocument();
     expect(repository.current!.participations).toHaveLength(1);
     expect(repository.current!.completedParticipationCount).toBe(1);
@@ -67,10 +71,10 @@ describe('participant flow integration', () => {
 
   it('shows exactly Franco, Lustri and Ambos directly after a Quiz reveal', async () => {
     const user = userEvent.setup();
-    render(<App repository={new MemoryAppRepository()} random={sequence(0, 0.9)} />);
+    render(<App repository={new MemoryAppRepository()} random={sequence(0.1, 0.9)} />);
     await screen.findByRole('button', { name: 'Começar' });
     await identify(user);
-    await user.click(screen.getByRole('button', { name: 'Girar roleta' }));
+    await spinAndSkip(user);
     await user.click(screen.getByRole('button', { name: 'Ver Quiz' }));
     expect(screen.getAllByTestId('category-card').map((card) => card.textContent)).toEqual(['Franco', 'Lustri', 'Ambos']);
   });
@@ -78,10 +82,10 @@ describe('participant flow integration', () => {
   it('saves Surprise without a terminal and returns to the original reveal', async () => {
     const user = userEvent.setup();
     const repository = new MemoryAppRepository();
-    render(<App repository={repository} random={sequence(0.8, 0, 0)} />);
+    render(<App repository={repository} random={sequence(0.01, 0, 0)} />);
     await screen.findByRole('button', { name: 'Começar' });
     await identify(user);
-    await user.click(screen.getByRole('button', { name: 'Girar roleta' }));
+    await spinAndSkip(user);
     expect(screen.getByRole('heading', { name: 'Teste Surpresa' })).toBeInTheDocument();
     await user.click(screen.getAllByTestId('answer-card')[0]);
     await user.click(await screen.findByRole('button', { name: 'Continuar revelação' }));
@@ -94,10 +98,10 @@ describe('participant flow integration', () => {
     const user = userEvent.setup();
     const repository = new MemoryAppRepository();
     repository.failNext = true;
-    render(<App repository={repository} random={sequence(0.4, 0.9, 0, 0)} />);
+    render(<App repository={repository} random={sequence(0.8, 0.9, 0, 0)} />);
     await screen.findByRole('button', { name: 'Começar' });
     await identify(user);
-    await user.click(screen.getByRole('button', { name: 'Girar roleta' }));
+    await spinAndSkip(user);
     await user.click(screen.getByRole('button', { name: 'Ver Missão' }));
     await user.click(screen.getAllByTestId('category-card')[0]);
     await user.click(screen.getByRole('button', { name: 'Cumpriu' }));
@@ -117,10 +121,10 @@ describe('participant flow integration', () => {
     const user = userEvent.setup();
     const repository = new MemoryAppRepository();
     const current = repository.current!.challenge.current;
-    render(<App repository={repository} random={sequence(0.4, 0.9, 0, 0)} />);
+    render(<App repository={repository} random={sequence(0.8, 0.9, 0, 0)} />);
     await screen.findByRole('button', { name: 'Começar' });
     await identify(user);
-    await user.click(screen.getByRole('button', { name: 'Girar roleta' }));
+    await spinAndSkip(user);
     await user.click(screen.getByRole('button', { name: 'Ver Missão' }));
     expect(screen.queryByText(current.text)).not.toBeInTheDocument();
     await user.click(screen.getAllByTestId('category-card')[2]);
@@ -150,16 +154,15 @@ describe('participant flow integration', () => {
     const repository = new MemoryAppRepository();
     let releaseLoad!: (state: PartyState) => void;
     repository.load = () => new Promise((resolve) => { releaseLoad = resolve; });
-    render(<App repository={repository} random={sequence(0.8, 0.9, 0, 0)} />);
+    render(<App repository={repository} random={sequence(0.01, 0.9)} />);
 
     await user.click(screen.getByRole('button', { name: 'Começar' }));
     await act(async () => releaseLoad(repository.current!));
     await user.type(await screen.findByLabelText('Apelido'), 'Bia');
     await user.click(screen.getByRole('button', { name: 'Continuar' }));
-    await user.click(screen.getByRole('button', { name: 'Girar roleta' }));
+    await spinAndSkip(user);
     await user.click(screen.getByRole('button', { name: 'Ver Prêmio' }));
-    await user.click(screen.getAllByTestId('category-card')[0]);
-    await user.click(screen.getByRole('button', { name: 'Prêmio entregue!' }));
+    await user.click(screen.getByRole('button', { name: 'Shot entregue!' }));
     await user.click(await screen.findByRole('button', { name: 'Próxima pessoa' }));
 
     expect(screen.getByRole('button', { name: 'Começar' })).toBeInTheDocument();

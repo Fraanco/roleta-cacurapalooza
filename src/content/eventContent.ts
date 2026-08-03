@@ -51,7 +51,7 @@ export const eventContentSchema = z
     objectiveQuestions: z.array(objectiveQuestionSchema).min(10),
     bothQuestions: z.array(bothQuestionSchema).min(8),
     missions: z.array(missionSchema).min(6),
-    prizes: z.array(prizeSchema).min(6),
+    prizes: z.array(prizeSchema).length(1),
     initialChallenge: challengeContentSchema,
     challengeSuggestions: z.array(challengeSuggestionSchema).min(6),
   })
@@ -134,12 +134,7 @@ export const eventContent = eventContentSchema.parse({
     { id: 'mission-recado', kind: 'video', text: 'Grave um recado divertido para os aniversariantes.' },
   ],
   prizes: [
-    { id: 'prize-brinde', text: 'Um brinde especial escolhido pela pessoa facilitadora.' },
-    { id: 'prize-doce', text: 'Escolha primeiro um doce da mesa.' },
-    { id: 'prize-musica', text: 'Escolha a próxima música da festa.' },
-    { id: 'prize-foto', text: 'Ganhe uma foto oficial com os aniversariantes.' },
-    { id: 'prize-coroa', text: 'Use a coroa simbólica da festa por uma rodada.' },
-    { id: 'prize-surpresa', text: 'Receba uma surpresa preparada pela pessoa facilitadora.' },
+    { id: 'prize-shot', text: 'Você ganhou um shot!' },
   ],
   initialChallenge: {
     id: 'challenge-initial',
