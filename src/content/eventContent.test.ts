@@ -5,7 +5,7 @@ import { bothQuestionSchema, eventContent, eventContentSchema } from './eventCon
 describe('event content', () => {
   it('is explicitly development content with every minimum editable collection', () => {
     expect(eventContent.contentStatus).toBe('development');
-    expect(eventContent.objectiveQuestions.filter(({ subject }) => subject === 'franco')).toHaveLength(5);
+    expect(eventContent.objectiveQuestions.filter(({ subject }) => subject === 'franco')).toHaveLength(136);
     expect(eventContent.objectiveQuestions.filter(({ subject }) => subject === 'lustri')).toHaveLength(5);
     expect(eventContent.bothQuestions.length).toBeGreaterThanOrEqual(8);
     expect(eventContent.missions.length).toBeGreaterThanOrEqual(6);

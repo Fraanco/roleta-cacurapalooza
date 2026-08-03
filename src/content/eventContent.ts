@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { francoQuestionSeeds } from './francoQuestions';
+
 const nonblankTextSchema = z.string().min(1).refine((value) => value.trim().length > 0, 'Text cannot be blank');
 const stableIdSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u, 'ID must be stable kebab-case');
 const challengeTextSchema = nonblankTextSchema.max(160);
@@ -90,24 +92,29 @@ export const eventContent = eventContentSchema.parse({
   contentStatus: 'development',
   whatsappReminder: 'Depois da missão, lembre de enviar a foto ou o vídeo no grupo da festa.',
   objectiveQuestions: [
-    ['franco', 'franco-cor', 'Qual cor o Franco escolheria para uma festa temática?', ['Azul', 'Laranja', 'Verde'], 1, 'Nesta versão de desenvolvimento, a resposta é laranja.'],
-    ['franco', 'franco-lanche', 'Qual lanche o Franco pediria primeiro?', ['Pizza', 'Pastel', 'Sushi'], 0, 'Pizza é a resposta fictícia desta edição.'],
-    ['franco', 'franco-musica', 'Qual estilo põe o Franco para dançar?', ['Forró', 'Rock', 'Samba'], 2, 'Samba vence nesta pergunta de desenvolvimento.'],
-    ['franco', 'franco-viagem', 'Qual destino combina mais com o Franco?', ['Praia', 'Montanha', 'Cidade histórica'], 0, 'Praia é a escolha cadastrada para o teste.'],
-    ['franco', 'franco-doce', 'Qual doce o Franco salvaria da mesa?', ['Brigadeiro', 'Pudim', 'Sorvete'], 1, 'Pudim é a resposta fictícia.'],
+    ...francoQuestionSeeds.map(({ id, prompt, options, correctIndex }) => ({
+      id: `objective-${id}`,
+      subject: 'franco' as const,
+      prompt,
+      options: options.map((text, index) => ({ id: `option-${id}-${index + 1}`, text })),
+      correctOptionId: `option-${id}-${correctIndex + 1}`,
+      explanation: 'Acertou! Você conhece bem o Franco.',
+    })),
+    ...[
     ['lustri', 'lustri-cor', 'Qual cor a Lustri escolheria para uma festa temática?', ['Rosa', 'Turquesa', 'Amarelo'], 0, 'Rosa é a resposta fictícia desta edição.'],
     ['lustri', 'lustri-lanche', 'Qual lanche a Lustri pediria primeiro?', ['Hambúrguer', 'Tapioca', 'Sushi'], 2, 'Sushi vence nesta pergunta de desenvolvimento.'],
     ['lustri', 'lustri-musica', 'Qual estilo põe a Lustri para dançar?', ['Pop', 'Pagode', 'Eletrônica'], 0, 'Pop é a escolha cadastrada para o teste.'],
     ['lustri', 'lustri-viagem', 'Qual destino combina mais com a Lustri?', ['Campo', 'Praia', 'Neve'], 1, 'Praia é a resposta fictícia.'],
     ['lustri', 'lustri-doce', 'Qual doce a Lustri salvaria da mesa?', ['Bolo', 'Paçoca', 'Chocolate'], 2, 'Chocolate é a resposta desta versão de desenvolvimento.'],
-  ].map(([subject, slug, prompt, answers, correctIndex, explanation]) => ({
+    ].map(([subject, slug, prompt, answers, correctIndex, explanation]) => ({
     id: `objective-${slug}`,
     subject,
     prompt,
     options: (answers as string[]).map((text, index) => ({ id: `option-${slug}-${index + 1}`, text })),
     correctOptionId: `option-${slug}-${Number(correctIndex) + 1}`,
     explanation,
-  })),
+    })),
+  ],
   bothQuestions: [
     ['ambos-pista', 'Quem é mais provável de dominar a pista de dança?'],
     ['ambos-atraso', 'Quem é mais provável de chegar atrasado?'],
