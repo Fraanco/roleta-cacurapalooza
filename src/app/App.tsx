@@ -1,38 +1,118 @@
-export function App() {
-  return (
-    <main className="invitation-shell">
-      <div className="promo-ribbon" aria-hidden="true">
-        HOJE • UMA NOITE • UMA ROLETA
-      </div>
+import { useEffect, useState } from 'react';
 
-      <section className="invitation-card" aria-labelledby="invitation-title">
-        <span className="sticker sticker--left" aria-hidden="true">
-          ★
-        </span>
-        <span className="sticker sticker--right" aria-hidden="true">
-          ✦
-        </span>
+import { eventContent } from '../content/eventContent';
+import { createDefaultPartyState, type PartyState } from '../model/partyState';
+import { parseBackup } from '../storage/backup';
+import { PartyRepository } from '../storage/PartyRepository';
+import { SaveErrorOverlay } from './components/SaveErrorOverlay';
+import { BothQuizScreen } from './screens/BothQuizScreen';
+import { CategoryChoiceScreen } from './screens/CategoryChoiceScreen';
+import { CelebrationScreen } from './screens/CelebrationScreen';
+import { ChallengeScreen } from './screens/ChallengeScreen';
+import { InvitationScreen } from './screens/InvitationScreen';
+import { MissionScreen } from './screens/MissionScreen';
+import { NicknameScreen } from './screens/NicknameScreen';
+import { ObjectiveQuizScreen } from './screens/ObjectiveQuizScreen';
+import { PrizeScreen } from './screens/PrizeScreen';
+import { RecoveryScreen } from './screens/RecoveryScreen';
+import { SurpriseScreen } from './screens/SurpriseScreen';
+import { WheelScreen } from './screens/WheelScreen';
+import { usePartyFlow } from './usePartyFlow';
 
-        <img
-          className="event-logo"
-          src={`${import.meta.env.BASE_URL}cacurapalooza-logo-runtime.png`}
-          alt="Cacurapalooza"
-          width="1200"
-          height="900"
-          decoding="async"
-        />
+export type AppRepository = {
+  load(): Promise<PartyState | null>;
+  save(next: PartyState): Promise<void>;
+  replace(next: PartyState): Promise<void>;
+  clear(): Promise<void>;
+};
 
-        <p className="eyebrow">A festa começa na roleta</p>
-        <h1 id="invitation-title">VEM GIRAR</h1>
-        <p className="invitation-copy">
-          Coragem, sorte e histórias pra contar. A próxima rodada pode ser sua.
-        </p>
+type AppProps = {
+  repository?: AppRepository;
+  initialState?: PartyState;
+  random?: () => number;
+  now?: () => string;
+  createId?: () => string;
+};
 
-        <button className="start-button" type="button">
-          Começar
-          <span aria-hidden="true"> →</span>
-        </button>
-      </section>
-    </main>
-  );
+type LoadState =
+  | { kind: 'loading' }
+  | { kind: 'ready'; state: PartyState }
+  | { kind: 'recovery'; error: string };
+
+const browserRepository = new PartyRepository();
+
+function ParticipantApp({ initialState, repository, random, now, createId, autoStart }: {
+  initialState: PartyState; repository: AppRepository; random?: () => number;
+  now?: () => string; createId?: () => string; autoStart: boolean;
+}) {
+  const flow = usePartyFlow({ initialState, repository, random, now, createId });
+  const { screen, actions, busy } = flow;
+
+  useEffect(() => {
+    if (autoStart && screen.type === 'invitation') actions.start();
+  }, [actions, autoStart, screen.type]);
+
+  let content;
+  switch (screen.type) {
+    case 'invitation': content = <InvitationScreen onStart={actions.start} />; break;
+    case 'nickname': content = <NicknameScreen onSubmit={actions.submitNickname} />; break;
+    case 'wheel': content = <WheelScreen screen={screen} onSpin={actions.spin} onOpen={actions.openCategory} busy={busy} />; break;
+    case 'surprise': content = <SurpriseScreen screen={screen} onVote={actions.voteSurprise} onResume={actions.resumeReveal} busy={busy} />; break;
+    case 'category-choice': content = <CategoryChoiceScreen screen={screen} onSelect={actions.selectCategoryChoice} />; break;
+    case 'objective-quiz': content = <ObjectiveQuizScreen screen={screen} onAnswer={actions.answerObjective} onDesist={actions.desistObjective} busy={busy} />; break;
+    case 'both-quiz': content = <BothQuizScreen screen={screen} onVote={actions.voteBoth} onContinue={actions.continueBoth} onDesist={actions.desistBoth} busy={busy} />; break;
+    case 'mission': content = <MissionScreen screen={screen} onConfirm={actions.confirmMission} busy={busy} />; break;
+    case 'prize': content = <PrizeScreen screen={screen} onDelivered={actions.confirmPrizeDelivered} busy={busy} />; break;
+    case 'challenge': content = <ChallengeScreen screen={screen} challenge={flow.durableState.challenge.current}
+      onFailure={actions.confirmChallengeFailure} onSuccess={actions.markChallengeSuccess}
+      onSuccessor={actions.confirmChallengeSuccess} busy={busy} />; break;
+    case 'celebration': content = <CelebrationScreen screen={screen} onNext={actions.nextParticipant} />; break;
+  }
+
+  return <>{content}{flow.saveError && <SaveErrorOverlay busy={busy} onRetry={actions.retrySave} onCancel={actions.cancelSave} />}</>;
+}
+
+export function App({ repository: repositoryProp, initialState, random, now, createId }: AppProps = {}) {
+  const [repository] = useState<AppRepository>(() => repositoryProp ?? browserRepository);
+  const [loadState, setLoadState] = useState<LoadState>(() => initialState
+    ? { kind: 'ready', state: initialState }
+    : { kind: 'loading' });
+  const [startRequested, setStartRequested] = useState(false);
+  const [recoveryError, setRecoveryError] = useState('');
+
+  useEffect(() => {
+    if (initialState) return;
+    let cancelled = false;
+    repository.load().then((stored) => {
+      if (!cancelled) setLoadState({
+        kind: 'ready',
+        state: stored ?? createDefaultPartyState(eventContent.initialChallenge),
+      });
+    }).catch(() => {
+      if (!cancelled) setLoadState({ kind: 'recovery', error: 'O snapshot local não pôde ser validado.' });
+    });
+    return () => { cancelled = true; };
+  }, [initialState, repository]);
+
+  if (loadState.kind === 'loading') {
+    return <InvitationScreen onStart={() => setStartRequested(true)} />;
+  }
+  if (loadState.kind === 'recovery') {
+    return <RecoveryScreen error={recoveryError || loadState.error} onRestore={async (serialized) => {
+      try {
+        const restored = parseBackup(serialized).state;
+        if (!globalThis.confirm('Substituir os dados locais por este backup?')) return;
+        await repository.replace(restored);
+        setLoadState({ kind: 'ready', state: restored });
+      } catch {
+        setRecoveryError('Backup inválido ou não foi possível restaurar.');
+      }
+    }} onClear={async () => {
+      if (!globalThis.confirm('Limpar os dados corrompidos e recomeçar?')) return;
+      await repository.clear();
+      setLoadState({ kind: 'ready', state: createDefaultPartyState(eventContent.initialChallenge) });
+    }} />;
+  }
+  return <ParticipantApp initialState={loadState.state} repository={repository} random={random}
+    now={now} createId={createId} autoStart={startRequested} />;
 }

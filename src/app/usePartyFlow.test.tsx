@@ -1,0 +1,252 @@
+import { act, renderHook } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+
+import { eventContent } from '../content/eventContent';
+import { createDefaultPartyState, partyStateSchema, type PartyState } from '../model/partyState';
+import { usePartyFlow, type PartyFlowRepository } from './usePartyFlow';
+
+class MemoryRepository implements PartyFlowRepository {
+  attempts: PartyState[] = [];
+  saved: PartyState[] = [];
+  failNext = false;
+
+  async save(next: PartyState): Promise<void> {
+    this.attempts.push(next);
+    if (this.failNext) {
+      this.failNext = false;
+      throw new Error('disk full');
+    }
+    this.saved.push(next);
+  }
+}
+
+function sequence(...values: number[]): () => number {
+  let index = 0;
+  return () => values[index++] ?? 0;
+}
+
+function ids(): () => string {
+  let value = 0;
+  return () => `record-${++value}`;
+}
+
+describe('usePartyFlow', () => {
+  it('starts every ephemeral participation at invitation, then asks for nickname', () => {
+    const repository = new MemoryRepository();
+    const initialState = createDefaultPartyState(eventContent.initialChallenge);
+    const { result } = renderHook(() => usePartyFlow({ initialState, repository }));
+
+    expect(result.current.screen.type).toBe('invitation');
+
+    act(() => result.current.actions.start());
+    expect(result.current.screen.type).toBe('nickname');
+
+    act(() => result.current.actions.submitNickname('  Bia  '));
+    expect(result.current.screen).toMatchObject({ type: 'wheel', nickname: 'Bia', phase: 'ready' });
+  });
+
+  it('fixes a category draw and exposes exactly the three Quiz subject cards', () => {
+    const repository = new MemoryRepository();
+    const initialState = createDefaultPartyState(eventContent.initialChallenge);
+    const { result } = renderHook(() => usePartyFlow({
+      initialState,
+      repository,
+      random: sequence(0, 0.9),
+    }));
+
+    act(() => result.current.actions.start());
+    act(() => result.current.actions.submitNickname('Bia'));
+    act(() => result.current.actions.spin());
+    expect(result.current.screen).toMatchObject({ type: 'wheel', phase: 'revealed', category: 'quiz' });
+
+    act(() => result.current.actions.openCategory());
+    expect(result.current.screen).toMatchObject({
+      type: 'category-choice',
+      category: 'quiz',
+      choices: [
+        { id: 'franco', label: 'Franco' },
+        { id: 'lustri', label: 'Lustri' },
+        { id: 'ambos', label: 'Ambos' },
+      ],
+    });
+  });
+
+  it('keeps the Mission screen and exact pending snapshot on failure, then retries without duplication', async () => {
+    const repository = new MemoryRepository();
+    repository.failNext = true;
+    const initialState = createDefaultPartyState(eventContent.initialChallenge);
+    const { result } = renderHook(() => usePartyFlow({
+      initialState,
+      repository,
+      random: sequence(0.4, 0.9, 0, 0),
+      now: () => '2026-08-03T12:00:00.000Z',
+      createId: ids(),
+    }));
+
+    act(() => result.current.actions.start());
+    act(() => result.current.actions.submitNickname('Bia'));
+    act(() => result.current.actions.spin());
+    act(() => result.current.actions.openCategory());
+    const choice = result.current.screen.type === 'category-choice'
+      ? result.current.screen.choices.find(({ kind }) => kind === 'mission')
+      : undefined;
+    expect(choice).toBeDefined();
+    act(() => result.current.actions.selectCategoryChoice(choice!.id));
+    expect(result.current.screen.type).toBe('mission');
+
+    await act(() => result.current.actions.confirmMission('success'));
+    expect(result.current.screen.type).toBe('mission');
+    expect(result.current.saveError).toBe('Não consegui salvar');
+    expect(repository.attempts).toHaveLength(1);
+
+    await act(() => result.current.actions.retrySave());
+    expect(result.current.screen.type).toBe('celebration');
+    expect(repository.attempts).toHaveLength(2);
+    expect(repository.attempts[1]).toBe(repository.attempts[0]);
+    expect(repository.saved[0].missionResults).toHaveLength(1);
+    expect(repository.saved[0].participations).toHaveLength(1);
+    expect(repository.saved[0].completedParticipationCount).toBe(1);
+  });
+
+  it('persists a Surprise vote without a terminal record and resumes the fixed reveal', async () => {
+    const repository = new MemoryRepository();
+    const initialState = createDefaultPartyState(eventContent.initialChallenge);
+    const { result } = renderHook(() => usePartyFlow({
+      initialState,
+      repository,
+      random: sequence(0.8, 0, 0),
+      now: () => '2026-08-03T12:00:00.000Z',
+      createId: ids(),
+    }));
+
+    act(() => result.current.actions.start());
+    act(() => result.current.actions.submitNickname('Bia'));
+    act(() => result.current.actions.spin());
+    expect(result.current.screen).toMatchObject({ type: 'surprise', category: 'prize' });
+    const question = result.current.screen.type === 'surprise' ? result.current.screen.question : null;
+
+    await act(() => result.current.actions.voteSurprise(question!.options[0].id));
+    expect(repository.saved[0].bothVotes).toHaveLength(1);
+    expect(repository.saved[0].participations).toEqual([]);
+    expect(repository.saved[0].completedParticipationCount).toBe(0);
+    expect(result.current.screen).toMatchObject({ type: 'surprise', phase: 'result' });
+
+    act(() => result.current.actions.resumeReveal());
+    expect(result.current.screen).toMatchObject({ type: 'wheel', phase: 'revealed', category: 'prize' });
+  });
+
+  it('saves a correct objective answer before drawing again and a wrong answer atomically terminates', async () => {
+    const repository = new MemoryRepository();
+    const initialState = createDefaultPartyState(eventContent.initialChallenge);
+    const { result } = renderHook(() => usePartyFlow({
+      initialState,
+      repository,
+      random: sequence(0, 0.9, 0, 0),
+      now: () => '2026-08-03T12:00:00.000Z',
+      createId: ids(),
+    }));
+
+    act(() => result.current.actions.start());
+    act(() => result.current.actions.submitNickname('Bia'));
+    act(() => result.current.actions.spin());
+    act(() => result.current.actions.openCategory());
+    act(() => result.current.actions.selectCategoryChoice('franco'));
+    expect(result.current.screen.type).toBe('objective-quiz');
+    const first = result.current.screen.type === 'objective-quiz' ? result.current.screen.question : null;
+
+    await act(() => result.current.actions.answerObjective(first!.correctOptionId));
+    expect(repository.saved[0].objectiveAnswers).toHaveLength(1);
+    expect(repository.saved[0].participations).toEqual([]);
+    expect(result.current.screen).toMatchObject({ type: 'objective-quiz', phase: 'question' });
+
+    const second = result.current.screen.type === 'objective-quiz' ? result.current.screen.question : null;
+    const wrong = second!.options.find(({ id }) => id !== second!.correctOptionId)!;
+    await act(() => result.current.actions.answerObjective(wrong.id));
+    expect(repository.saved[1].objectiveAnswers).toHaveLength(2);
+    expect(repository.saved[1].participations).toHaveLength(1);
+    expect(repository.saved[1].completedParticipationCount).toBe(1);
+    expect(result.current.screen.type).toBe('celebration');
+  });
+
+  it('persists an Ambos vote before showing percentages', async () => {
+    const repository = new MemoryRepository();
+    const initialState = createDefaultPartyState(eventContent.initialChallenge);
+    const { result } = renderHook(() => usePartyFlow({
+      initialState,
+      repository,
+      random: sequence(0, 0.9, 0),
+      now: () => '2026-08-03T12:00:00.000Z',
+      createId: ids(),
+    }));
+
+    act(() => result.current.actions.start());
+    act(() => result.current.actions.submitNickname('Bia'));
+    act(() => result.current.actions.spin());
+    act(() => result.current.actions.openCategory());
+    act(() => result.current.actions.selectCategoryChoice('ambos'));
+    const question = result.current.screen.type === 'both-quiz' ? result.current.screen.question : null;
+    await act(() => result.current.actions.voteBoth(question!.options[0].id));
+
+    expect(repository.saved[0].bothVotes).toHaveLength(1);
+    expect(result.current.screen).toMatchObject({ type: 'both-quiz', phase: 'result' });
+    if (result.current.screen.type === 'both-quiz' && result.current.screen.phase === 'result') {
+      expect(result.current.screen.percentages.reduce((sum, item) => sum + item.percentage, 0)).toBe(100);
+    }
+  });
+
+  it('does not finish Prize until delivery is explicitly confirmed', async () => {
+    const repository = new MemoryRepository();
+    const initialState = createDefaultPartyState(eventContent.initialChallenge);
+    const { result } = renderHook(() => usePartyFlow({
+      initialState,
+      repository,
+      random: sequence(0.8, 0.9, 0, 0),
+      now: () => '2026-08-03T12:00:00.000Z',
+      createId: ids(),
+    }));
+
+    act(() => result.current.actions.start());
+    act(() => result.current.actions.submitNickname('Bia'));
+    act(() => result.current.actions.spin());
+    act(() => result.current.actions.openCategory());
+    const choice = result.current.screen.type === 'category-choice' ? result.current.screen.choices[0] : null;
+    act(() => result.current.actions.selectCategoryChoice(choice!.id));
+    expect(result.current.screen.type).toBe('prize');
+    expect(repository.saved).toHaveLength(0);
+
+    await act(() => result.current.actions.confirmPrizeDelivered());
+    expect(repository.saved[0].prizeResults).toHaveLength(1);
+    expect(repository.saved[0].participations).toHaveLength(1);
+    expect(result.current.screen.type).toBe('celebration');
+  });
+
+  it('cannot append a second terminal by desisting after a terminal Ambos vote', async () => {
+    const repository = new MemoryRepository();
+    const question = eventContent.bothQuestions[0];
+    const initialState = partyStateSchema.parse({
+      ...createDefaultPartyState(eventContent.initialChallenge),
+      bothVotes: [1, 2].map((number) => ({
+        id: `prior-${number}`, createdAt: '2026-08-03T11:00:00.000Z', recordType: 'both-vote',
+        normalizedNickname: 'ana', displayNickname: 'Ana', contentId: question.id,
+        contentText: question.prompt, chosenValue: question.options[0].id,
+        result: 'majority', source: 'main', awardedPoints: 1,
+      })),
+    });
+    const { result } = renderHook(() => usePartyFlow({
+      initialState, repository, random: sequence(0, 0.9, 0),
+      now: () => '2026-08-03T12:00:00.000Z', createId: ids(),
+    }));
+    act(() => result.current.actions.start());
+    act(() => result.current.actions.submitNickname('Bia'));
+    act(() => result.current.actions.spin());
+    act(() => result.current.actions.openCategory());
+    act(() => result.current.actions.selectCategoryChoice('ambos'));
+    await act(() => result.current.actions.voteBoth(question.options[1].id));
+    expect(result.current.screen).toMatchObject({ type: 'both-quiz', phase: 'result', terminal: true });
+
+    await act(() => result.current.actions.desistBoth());
+    expect(repository.attempts).toHaveLength(1);
+    expect(repository.saved[0].participations).toHaveLength(1);
+    expect(repository.saved[0].completedParticipationCount).toBe(1);
+  });
+});

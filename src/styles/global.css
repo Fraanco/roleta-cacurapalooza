@@ -179,6 +179,203 @@ h1 {
   transform: rotate(12deg);
 }
 
+.flow-shell {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: var(--space-5);
+}
+
+.flow-card {
+  width: min(100%, 52rem);
+  padding: clamp(var(--space-5), 6vw, var(--space-7));
+  border: var(--border-heavy);
+  border-radius: var(--radius-large);
+  color: var(--color-black);
+  background: var(--color-cream);
+  box-shadow: var(--shadow-panel);
+  text-align: center;
+}
+
+.flow-card h1,
+.flow-card h2,
+.flow-card h3 {
+  margin: 0 0 var(--space-5);
+  line-height: 1;
+}
+
+.flow-card h2 {
+  font-size: clamp(2.5rem, 9vw, 5rem);
+}
+
+.flow-form,
+.whatsapp-reminder,
+.flow-card label {
+  display: grid;
+  gap: var(--space-2);
+  font-family: system-ui, sans-serif;
+  font-size: 1.1rem;
+  font-weight: 800;
+  text-align: left;
+}
+
+.flow-card input,
+.flow-card textarea {
+  width: 100%;
+  min-height: 56px;
+  padding: var(--space-3);
+  border: var(--border-thick);
+  border-radius: var(--radius-small);
+  color: var(--color-black);
+  background: #fff;
+  font-family: system-ui, sans-serif;
+}
+
+.action-button {
+  min-height: 56px;
+  width: 100%;
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-5);
+  border: var(--border-thick);
+  border-radius: 999px;
+  color: var(--color-black);
+  background: var(--color-turquoise);
+  box-shadow: var(--shadow-press);
+  cursor: pointer;
+  font-size: clamp(1.25rem, 4vw, 2rem);
+}
+
+.secondary-button,
+.danger-button {
+  min-height: 56px;
+  width: 100%;
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  border: var(--border-thick);
+  border-radius: 999px;
+  color: var(--color-cream);
+  background: var(--color-blue);
+  cursor: pointer;
+  font-size: 1.15rem;
+}
+
+.danger-button {
+  background: var(--color-red-orange);
+}
+
+button:disabled {
+  cursor: wait;
+  filter: grayscale(0.65);
+  opacity: 0.7;
+}
+
+.choice-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-4);
+  margin-block: var(--space-5);
+}
+
+.choice-card {
+  min-height: 56px;
+  padding: var(--space-5);
+  border: var(--border-thick);
+  border-radius: var(--radius-small);
+  color: var(--color-black);
+  background: var(--color-yellow);
+  box-shadow: var(--shadow-sticker);
+  cursor: pointer;
+  font-size: clamp(1.2rem, 3vw, 1.65rem);
+}
+
+.choice-card:nth-child(2n) {
+  background: var(--color-lime);
+  transform: rotate(1deg);
+}
+
+.choice-card:nth-child(3n) {
+  background: var(--color-turquoise);
+  transform: rotate(-1deg);
+}
+
+.question-copy,
+.result-copy,
+.percentage-list,
+.wheel-categories {
+  font-family: system-ui, sans-serif;
+  font-size: clamp(1.2rem, 3vw, 1.65rem);
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.result-copy {
+  padding: var(--space-4);
+  border: var(--border-thick);
+  background: var(--color-lime);
+}
+
+.wheel-categories,
+.percentage-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.wheel-categories li,
+.percentage-list li {
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-thick);
+  background: var(--color-yellow);
+}
+
+.inline-error {
+  color: var(--color-black);
+  background: var(--color-pink);
+  padding: var(--space-3);
+  border: var(--border-thick);
+  font-family: system-ui, sans-serif;
+  font-weight: 900;
+}
+
+.save-overlay {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-5);
+  background: rgb(17 17 17 / 78%);
+}
+
+.save-dialog {
+  background: var(--color-cream);
+  width: min(100%, 32rem);
+  padding: var(--space-6);
+  border: var(--border-heavy);
+  border-radius: var(--radius-large);
+  color: var(--color-black);
+  box-shadow: 12px 12px 0 var(--color-pink);
+  text-align: center;
+}
+
+.surprise-shell .flow-card {
+  background: var(--color-yellow);
+}
+
+.prize-shell .flow-card,
+.celebration-shell .flow-card {
+  background: var(--color-lime);
+}
+
+.button-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
 @media (max-width: 480px) {
   .invitation-shell {
     padding-inline: var(--space-4);

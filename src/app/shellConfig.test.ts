@@ -35,4 +35,10 @@ describe('shell configuration', () => {
       /grid-template-columns:\s*minmax\(0, 0\.9fr\) minmax\(22rem, 1\.1fr\)/,
     );
   });
+
+  it('keeps participant controls touch-sized and save errors high contrast', () => {
+    expect(globalStyles).toMatch(/\.action-button[\s\S]*?min-height:\s*56px/);
+    expect(globalStyles).toMatch(/\.choice-card[\s\S]*?min-height:\s*56px/);
+    expect(globalStyles).toMatch(/\.save-dialog[\s\S]*?background:\s*var\(--color-cream\)/);
+  });
 });
