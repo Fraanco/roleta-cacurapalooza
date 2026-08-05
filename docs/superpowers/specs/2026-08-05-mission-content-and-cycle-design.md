@@ -10,6 +10,7 @@ Substituir as missões provisórias por 45 missões únicas fornecidas para o ev
 - O sorteio de missões é uniforme; não haverá peso adicional por tipo.
 - A frequência maior de fotos vem do próprio conteúdo: 29 missões de foto, 13 sociais e 3 de vídeo.
 - A frase repetida “Faça uma foto paparazzi ou espontânea de um aniversariante.” será cadastrada uma única vez.
+- As 45 missões receberão IDs semânticos novos e exclusivos; nenhum dos seis IDs provisórios será reutilizado. Assim, resultados locais antigos não podem marcar conteúdo novo como encerrado.
 - Uma missão entra no histórico do ciclo apenas quando a pessoa decide **Já foi!** ou **Desistiu**. Uma opção exibida e não escolhida pode aparecer novamente.
 - **Já foi!** conserva o resultado interno `success`; **Desistiu** conserva `failure`. Apelido, ID, texto, horário e decisão continuam registrados em `missionResults`.
 - Depois que todas as 45 missões tiverem um resultado no ciclo corrente, um novo ciclo começa automaticamente.
@@ -64,7 +65,7 @@ Substituir as missões provisórias por 45 missões únicas fornecidas para o ev
 
 ## Seleção e ciclo
 
-Uma função pura receberá a lista ativa de missões e o histórico `missionResults`. Ela percorrerá os resultados em ordem cronológica, considerando apenas IDs ainda presentes no conteúdo. Ao completar o conjunto de 45 IDs, limpará o conjunto corrente e continuará a leitura; o conjunto final representa as missões já encerradas no ciclo atual.
+Uma função pura receberá a lista ativa de missões e o histórico `missionResults`. Ela percorrerá os resultados na ordem persistida no array — os registros já são anexados nessa ordem — considerando apenas IDs ainda presentes no conteúdo. Ao completar o conjunto de 45 IDs, limpará o conjunto corrente e continuará a leitura; o conjunto final representa as missões já encerradas no ciclo atual.
 
 Ao abrir a categoria Missão:
 
@@ -84,6 +85,7 @@ A tela da missão mantém o texto e o lembrete de WhatsApp para foto/vídeo. Os 
 - Testar a derivação do ciclo, inclusive reinício após todas as missões e IDs antigos ignorados.
 - Testar sorteio com duas inéditas e com apenas uma inédita.
 - Confirmar que “Já foi!” e “Desistiu” registram `success` e `failure`.
+- Manter a regressão existente dos limites de 5% Shot, 47,5% Quiz e 47,5% Missão.
 - Rodar os testes focados de conteúdo, sorteio e fluxo, seguidos do build de produção.
 
 ## Fora de escopo
