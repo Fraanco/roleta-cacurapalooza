@@ -6,7 +6,10 @@ describe('event content', () => {
   it('is explicitly development content with every minimum editable collection', () => {
     expect(eventContent.contentStatus).toBe('development');
     expect(eventContent.objectiveQuestions.filter(({ subject }) => subject === 'franco')).toHaveLength(136);
-    expect(eventContent.objectiveQuestions.filter(({ subject }) => subject === 'lustri')).toHaveLength(5);
+    const lustriQuestions = eventContent.objectiveQuestions.filter(({ subject }) => subject === 'lustri');
+    expect(lustriQuestions).toHaveLength(25);
+    expect(lustriQuestions[0].prompt).toBe('Onde nasceu?');
+    expect(lustriQuestions[24].prompt).toBe('Qual é seu filme favorito?');
     expect(eventContent.bothQuestions).toHaveLength(20);
     expect(eventContent.bothQuestions[0].options.map(({ text }) => text)).toEqual(['Lustri', 'Franco']);
     expect(eventContent.missions.length).toBeGreaterThanOrEqual(6);
