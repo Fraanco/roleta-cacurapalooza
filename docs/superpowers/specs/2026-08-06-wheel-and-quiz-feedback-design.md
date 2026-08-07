@@ -12,6 +12,7 @@ Corrigir a ilusão física da roleta e tornar cada acerto do quiz evidente, pres
 - Fazer o disco parar com a categoria já sorteada sob o ponteiro.
 - Exibir uma faixa `Você` versus `Recorde` durante os quizzes.
 - Exibir `ACERTOU!`, confetes breves e o incremento do placar por aproximadamente 0,8 segundo antes da próxima pergunta objetiva.
+- Embaralhar as alternativas dos quizzes objetivos de Franco e Lustri a cada apresentação de pergunta.
 
 ## Roleta
 
@@ -63,11 +64,18 @@ Ao responder corretamente uma pergunta objetiva:
 
 Enquanto o feedback está ativo, novas interações ficam bloqueadas. Falha ao salvar continua usando o mecanismo atual de tentativa novamente e não inicia a animação antes da persistência bem-sucedida. Resposta errada e desistência mantêm o encerramento atual. O quiz Ambos conserva sua tela de resultado e porcentagens, pois ela já comunica maioria/minoria explicitamente; recebe apenas a faixa de placar.
 
+## Ordem das alternativas
+
+As quatro alternativas dos quizzes objetivos de Franco e Lustri serão embaralhadas em tempo de execução, sem alterar os arquivos de conteúdo e sem mudar `correctOptionId`. Uma função pura de embaralhamento recebe a lista e números aleatórios injetados, devolve uma cópia em nova ordem e nunca altera o array original.
+
+O embaralhamento acontece uma única vez quando a pergunta é preparada para apresentação. A ordem resultante permanece estável enquanto a pessoa responde, durante eventual erro de persistência e na tela intermediária de acerto. A próxima apresentação da mesma pergunta em outra participação pode receber outra ordem. O quiz Ambos não é embaralhado, pois não possui alternativa correta e sua ordem Lustri/Franco foi definida editorialmente.
+
 ## Unidades e dados
 
 - `WheelScreen`: renderização das fatias e separação ponteiro/disco.
 - Função pura de geometria da roleta: recebe categorias ativas e categoria sorteada; devolve fatias na ordem recebida, posições de rótulos e ângulo final pela fórmula definida acima.
 - Seletor puro de recorde: recebe `participations` no início da participação e devolve pontuação/apelido do primeiro recordista máximo ou ausência de recorde; o resultado é guardado apenas no contexto volátil.
+- Função pura de embaralhamento: recebe alternativas e aleatoriedade injetada, devolve uma cópia reordenada e preserva os IDs usados para validar a resposta correta.
 - `QuizScoreBar`: componente compartilhado entre quiz objetivo e Ambos.
 - `usePartyFlow`: adiciona o estado intermediário de acerto objetivo e a ação temporizada que continua o fluxo.
 
@@ -83,6 +91,7 @@ Nenhuma mudança de schema ou migração de dados é necessária.
 - Testar recorde ausente, recorde histórico, empate e ultrapassagem ao vivo.
 - Testar que um acerto objetivo salva, mostra o estado intermediário e só então avança.
 - Testar que erro, desistência e falha de persistência preservam o comportamento existente.
+- Testar que alternativas objetivas são reordenadas sem mutação, permanecem estáveis durante a pergunta e continuam reconhecendo `correctOptionId`.
 - Executar os testes focados da roleta, fluxo e placar, seguidos do build de produção.
 
 ## Fora de escopo
