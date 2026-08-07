@@ -10,6 +10,7 @@ import { SpectacleFrame } from './SpectacleFrame';
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('SpectacleFrame', () => {
@@ -43,6 +44,33 @@ describe('SpectacleFrame', () => {
     expect(complete).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(1));
     expect(complete).toHaveBeenCalledOnce();
+  });
+
+  it('preserves required feedback time and hides Skip when the message must be read', () => {
+    vi.useFakeTimers();
+    const complete = vi.fn();
+    render(<SpectacleFrame sequenceKey="correct" variant="correct" reducedMotion
+      durationMs={800} reducedDurationMs={800} skippable={false}
+      onSequenceComplete={complete}><p>ACERTOU!</p></SpectacleFrame>);
+
+    expect(screen.queryByRole('button', { name: 'Pular animação' })).not.toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(799));
+    expect(complete).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(complete).toHaveBeenCalledOnce();
+  });
+
+  it('honors the operating-system reduced-motion preference', () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    const state = createDefaultPartyState(eventContent.initialChallenge);
+
+    render(<App initialState={state} />);
+
+    expect(screen.getByTestId('spectacle-frame')).toHaveAttribute('data-motion', 'reduced');
   });
 
   it('wraps participant screens and Skip never redraws a fixed category', async () => {

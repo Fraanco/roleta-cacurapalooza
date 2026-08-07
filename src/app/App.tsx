@@ -44,6 +44,22 @@ type LoadState =
 
 const browserRepository = new PartyRepository();
 
+function useSystemReducedMotion(): boolean {
+  const mediaQuery = '(prefers-reduced-motion: reduce)';
+  const [reduced, setReduced] = useState(() => globalThis.matchMedia?.(mediaQuery).matches ?? false);
+
+  useEffect(() => {
+    if (!globalThis.matchMedia) return;
+    const media = globalThis.matchMedia(mediaQuery);
+    const update = (event: MediaQueryListEvent) => setReduced(event.matches);
+    setReduced(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+
+  return reduced;
+}
+
 function spectacleFor(screen: PartyFlowScreen): { key: string; variant: SpectacleVariant } {
   switch (screen.type) {
     case 'wheel':
@@ -80,6 +96,8 @@ function ParticipantApp({ initialState, repository, random, now, createId, autoS
   const flow = usePartyFlow({ initialState, repository, random, now, createId });
   const { screen, actions, busy } = flow;
   const [facilitatorOpen, setFacilitatorOpen] = useState(false);
+  const systemReducedMotion = useSystemReducedMotion();
+  const reducedMotion = flow.durableState.settings.reducedMotion || systemReducedMotion;
 
   useEffect(() => {
     if (autoStart && screen.type === 'invitation') {
@@ -124,12 +142,15 @@ function ParticipantApp({ initialState, repository, random, now, createId, autoS
 
   return <>
     <SpectacleFrame sequenceKey={spectacle.key} variant={spectacle.variant}
-      reducedMotion={flow.durableState.settings.reducedMotion}
+      reducedMotion={reducedMotion}
       durationMs={screen.type === 'wheel' && screen.phase === 'spinning'
         ? 2_500
         : screen.type === 'objective-quiz' && screen.phase === 'correct-feedback'
           ? 800
           : undefined}
+      reducedDurationMs={screen.type === 'objective-quiz' && screen.phase === 'correct-feedback'
+        ? 800 : undefined}
+      skippable={!(screen.type === 'objective-quiz' && screen.phase === 'correct-feedback')}
       onSequenceComplete={screen.type === 'wheel' && screen.phase === 'spinning'
         ? actions.finishSpin
         : screen.type === 'objective-quiz' && screen.phase === 'correct-feedback'

@@ -45,6 +45,11 @@
   to { opacity: 1; transform: scale(1); }
 }
 
+@keyframes wheel-reduced-settle {
+  from { opacity: 0; transform: rotate(var(--wheel-reduced-angle)) scale(0.98); }
+  to { opacity: 1; transform: rotate(var(--wheel-reduced-angle)) scale(1); }
+}
+
 .is-sequencing .spectacle-stage {
   animation: screen-slam 900ms cubic-bezier(0.18, 0.86, 0.25, 1.2) both;
 }
@@ -100,9 +105,12 @@
 
 .spectacle-frame[data-motion='reduced'].is-sequencing .spectacle-stage,
 .spectacle-frame[data-motion='reduced'].is-sequencing .flow-card,
-.spectacle-frame[data-motion='reduced'].is-sequencing .choice-card,
-.spectacle-frame[data-motion='reduced'].is-sequencing .wheel-disc {
+.spectacle-frame[data-motion='reduced'].is-sequencing .choice-card {
   animation: reduced-fade 180ms ease-out both;
+}
+
+.spectacle-frame[data-motion='reduced'].is-sequencing .wheel-disc {
+  animation: wheel-reduced-settle 180ms ease-out both;
   transform: rotate(var(--wheel-reduced-angle));
 }
 
@@ -120,9 +128,12 @@
 @media (prefers-reduced-motion: reduce) {
   .is-sequencing .spectacle-stage,
   .is-sequencing .flow-card,
-  .is-sequencing .choice-card,
-  .is-sequencing .wheel-disc {
+  .is-sequencing .choice-card {
     animation: reduced-fade 180ms ease-out both !important;
+  }
+
+  .is-sequencing .wheel-disc {
+    animation: wheel-reduced-settle 180ms ease-out both !important;
     transform: rotate(var(--wheel-reduced-angle));
   }
 

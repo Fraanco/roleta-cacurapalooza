@@ -8,6 +8,8 @@ type SpectacleFrameProps = {
   variant?: SpectacleVariant;
   reducedMotion?: boolean;
   durationMs?: number;
+  reducedDurationMs?: number;
+  skippable?: boolean;
   onSequenceComplete?: () => void;
 };
 
@@ -15,7 +17,8 @@ const FULL_SEQUENCE_MS = 1_800;
 const REDUCED_SEQUENCE_MS = 200;
 
 export function SpectacleFrame({ children, sequenceKey, variant = 'standard',
-  reducedMotion = false, durationMs = FULL_SEQUENCE_MS, onSequenceComplete }: SpectacleFrameProps) {
+  reducedMotion = false, durationMs = FULL_SEQUENCE_MS, reducedDurationMs = REDUCED_SEQUENCE_MS,
+  skippable = true, onSequenceComplete }: SpectacleFrameProps) {
   const [completedKey, setCompletedKey] = useState<string | null>(null);
   const active = completedKey !== sequenceKey;
   const finish = useCallback(() => {
@@ -25,9 +28,9 @@ export function SpectacleFrame({ children, sequenceKey, variant = 'standard',
 
   useEffect(() => {
     if (!active) return;
-    const timer = globalThis.setTimeout(finish, reducedMotion ? REDUCED_SEQUENCE_MS : durationMs);
+    const timer = globalThis.setTimeout(finish, reducedMotion ? reducedDurationMs : durationMs);
     return () => globalThis.clearTimeout(timer);
-  }, [active, durationMs, finish, reducedMotion]);
+  }, [active, durationMs, finish, reducedDurationMs, reducedMotion]);
 
   return <div data-testid="spectacle-frame" data-variant={variant}
     data-motion={reducedMotion ? 'reduced' : 'full'}
@@ -42,6 +45,6 @@ export function SpectacleFrame({ children, sequenceKey, variant = 'standard',
       <span className="spectacle-ribbon" aria-hidden="true">A FESTA É AGORA</span>
     </header>
     <div className="spectacle-stage">{children}</div>
-    {active && <button type="button" className="skip-animation" onClick={finish}>Pular animação</button>}
+    {active && skippable && <button type="button" className="skip-animation" onClick={finish}>Pular animação</button>}
   </div>;
 }
