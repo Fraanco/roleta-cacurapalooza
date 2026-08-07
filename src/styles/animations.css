@@ -7,8 +7,13 @@
 
 @keyframes wheel-spin {
   0% { transform: rotate(0) scale(0.82); }
-  70% { transform: rotate(1180deg) scale(1.08); }
-  100% { transform: rotate(1440deg) scale(1); }
+  70% { transform: rotate(calc(var(--wheel-end-angle) - 260deg)) scale(1.08); }
+  100% { transform: rotate(var(--wheel-end-angle)) scale(1); }
+}
+
+@keyframes wheel-label-counter {
+  from { transform: translateX(-50%) rotate(var(--label-start-angle)); }
+  to { transform: translateX(-50%) rotate(var(--label-end-angle)); }
 }
 
 @keyframes card-flip {
@@ -44,8 +49,12 @@
   animation: screen-slam 900ms cubic-bezier(0.18, 0.86, 0.25, 1.2) both;
 }
 
-.is-sequencing.spectacle-frame--wheel .wheel-visual[data-phase='spinning'] {
+.is-sequencing.spectacle-frame--wheel .wheel-visual[data-phase='spinning'] .wheel-disc {
   animation: wheel-spin 2.5s cubic-bezier(0.12, 0.72, 0.18, 1) both;
+}
+
+.is-sequencing.spectacle-frame--wheel .wheel-visual[data-phase='spinning'] .wheel-label-strip {
+  animation: wheel-label-counter 2.5s cubic-bezier(0.12, 0.72, 0.18, 1) both;
 }
 
 .is-sequencing.spectacle-frame--cards .choice-card {
@@ -73,11 +82,33 @@
 .is-sequencing.spectacle-frame--celebration::before { left: 6%; animation: coin-rain 1.8s ease-in both; }
 .is-sequencing.spectacle-frame--celebration::after { right: 6%; animation: coin-rain 1.55s 120ms ease-in both; }
 
+.spectacle-frame--correct::before,
+.spectacle-frame--correct::after {
+  content: "★  ●  ✦  ●  ★";
+  position: fixed;
+  z-index: 5;
+  top: 0;
+  color: var(--color-yellow);
+  font-size: clamp(1.5rem, 5vw, 3.5rem);
+  letter-spacing: 0.6rem;
+  pointer-events: none;
+}
+
+.is-sequencing.spectacle-frame--correct::before { left: 5%; animation: coin-rain 800ms ease-in both; }
+.is-sequencing.spectacle-frame--correct::after { right: 5%; animation: coin-rain 720ms 70ms ease-in both; }
+.is-sequencing.spectacle-frame--correct .quiz-score-current { animation: takeover-pulse 700ms ease-out both; }
+
 .spectacle-frame[data-motion='reduced'].is-sequencing .spectacle-stage,
 .spectacle-frame[data-motion='reduced'].is-sequencing .flow-card,
 .spectacle-frame[data-motion='reduced'].is-sequencing .choice-card,
-.spectacle-frame[data-motion='reduced'].is-sequencing .wheel-visual {
+.spectacle-frame[data-motion='reduced'].is-sequencing .wheel-disc {
   animation: reduced-fade 180ms ease-out both;
+  transform: rotate(var(--wheel-reduced-angle));
+}
+
+.spectacle-frame[data-motion='reduced'].is-sequencing .wheel-label-strip {
+  animation: none;
+  transform: translateX(-50%) rotate(var(--label-reduced-end-angle));
 }
 
 .spectacle-frame[data-motion='reduced'] .spectacle-burst,
@@ -90,8 +121,14 @@
   .is-sequencing .spectacle-stage,
   .is-sequencing .flow-card,
   .is-sequencing .choice-card,
-  .is-sequencing .wheel-visual {
+  .is-sequencing .wheel-disc {
     animation: reduced-fade 180ms ease-out both !important;
+    transform: rotate(var(--wheel-reduced-angle));
+  }
+
+  .is-sequencing .wheel-label-strip {
+    animation: none !important;
+    transform: translateX(-50%) rotate(var(--label-reduced-end-angle));
   }
 
   .spectacle-burst,

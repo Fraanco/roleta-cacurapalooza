@@ -12,6 +12,7 @@ import { completeChallenge } from '../game/challenge';
 import { drawCategory, drawMissionChoices, shouldShowSurprise } from '../game/draw';
 import { normalizeAndKeyNickname, withNicknamePoints } from '../game/nickname';
 import { answerObjectiveQuestion, selectObjectiveQuestion, terminateObjectiveQuiz } from '../game/objectiveQuiz';
+import { selectQuizRecord, shuffleObjectiveQuestion, type QuizRecord } from '../game/quizPresentation';
 import { partyStateSchema, type PartyCategory, type PartyState } from '../model/partyState';
 
 export type PartyFlowRepository = { save(next: PartyState): Promise<void> };
@@ -24,7 +25,13 @@ type ParticipantContext = {
   seenBothIds: string[];
   mainFirstVoteCount: number;
   surpriseQuestionId: string | null;
+  enabledCategories: PartyCategory[];
+  historicalQuizRecord: QuizRecord | null;
 };
+
+type ObjectiveContinuation =
+  | { kind: 'question'; subject: 'franco' | 'lustri'; question: ObjectiveQuestion }
+  | { kind: 'celebration'; resultCopy: string };
 
 export type QuizChoice = {
   id: 'franco' | 'lustri' | 'ambos';
@@ -37,7 +44,7 @@ export type MissionCard =
 export type PartyFlowScreen =
   | { type: 'invitation' }
   | { type: 'nickname' }
-  | ({ type: 'wheel'; phase: 'ready'; enabledCategories: PartyCategory[] } & ParticipantContext)
+  | ({ type: 'wheel'; phase: 'ready' } & ParticipantContext)
   | ({
       type: 'wheel'; phase: 'spinning'; category: PartyCategory;
       surpriseQuestion: BothQuestion | null;
@@ -51,6 +58,10 @@ export type PartyFlowScreen =
   | ({ type: 'category-choice'; category: 'quiz'; choices: QuizChoice[] } & ParticipantContext)
   | ({ type: 'category-choice'; category: 'mission'; choices: MissionCard[] } & ParticipantContext)
   | ({ type: 'objective-quiz'; phase: 'question'; subject: 'franco' | 'lustri'; question: ObjectiveQuestion } & ParticipantContext)
+  | ({
+      type: 'objective-quiz'; phase: 'correct-feedback'; subject: 'franco' | 'lustri';
+      question: ObjectiveQuestion; continuation: ObjectiveContinuation;
+    } & ParticipantContext)
   | ({
       type: 'both-quiz'; phase: 'question'; question: BothQuestion;
     } & ParticipantContext)
@@ -92,6 +103,8 @@ function participant(screen: PartyFlowScreen): ParticipantContext | null {
     seenBothIds: screen.seenBothIds,
     mainFirstVoteCount: screen.mainFirstVoteCount,
     surpriseQuestionId: screen.surpriseQuestionId,
+    enabledCategories: [...screen.enabledCategories],
+    historicalQuizRecord: screen.historicalQuizRecord,
   } : null;
 }
 
@@ -162,6 +175,7 @@ export function usePartyFlow({
         type: 'wheel', phase: 'ready', nickname: displayNickname,
         startingPoints, currentPoints: startingPoints,
         enabledCategories: [...durableState.settings.enabledCategories],
+        historicalQuizRecord: selectQuizRecord(durableState.participations),
         seenObjectiveIds: [], seenBothIds: [], mainFirstVoteCount: 0, surpriseQuestionId: null,
       });
     },
@@ -252,7 +266,10 @@ export function usePartyFlow({
           const pool = eventContent.objectiveQuestions.filter(({ subject }) => subject === choiceId);
           const selected = selectObjectiveQuestion(pool, context.seenObjectiveIds, random());
           if (selected.status === 'selected') {
-            setScreen({ type: 'objective-quiz', phase: 'question', subject: choiceId, question: selected.value, ...context });
+            setScreen({
+              type: 'objective-quiz', phase: 'question', subject: choiceId,
+              question: shuffleObjectiveQuestion(selected.value, random), ...context,
+            });
           }
         }
       } else if (screen.category === 'mission') {
@@ -262,7 +279,7 @@ export function usePartyFlow({
       }
     },
     async answerObjective(optionId: string): Promise<void> {
-      if (interactionBlocked() || screen.type !== 'objective-quiz') return;
+      if (interactionBlocked() || screen.type !== 'objective-quiz' || screen.phase !== 'question') return;
       const context = participant(screen)!;
       const result = answerObjectiveQuestion({
         state: durableState, nickname: screen.nickname, question: screen.question,
@@ -283,7 +300,15 @@ export function usePartyFlow({
       if (next.status === 'selected') {
         await persist({
           snapshot: result.state,
-          nextScreen: { type: 'objective-quiz', phase: 'question', subject: screen.subject, question: next.value, ...nextContext },
+          nextScreen: {
+            type: 'objective-quiz', phase: 'correct-feedback', subject: screen.subject,
+            question: screen.question,
+            continuation: {
+              kind: 'question', subject: screen.subject,
+              question: shuffleObjectiveQuestion(next.value, random),
+            },
+            ...nextContext,
+          },
         });
       } else {
         const terminal = terminateObjectiveQuiz({
@@ -292,11 +317,31 @@ export function usePartyFlow({
           terminalRecordId: createId(), createdAt: now(), startingPoints: screen.startingPoints,
           currentPoints: nextContext.currentPoints,
         });
-        await persist({ snapshot: terminal.state, nextScreen: terminalCelebration(nextContext, terminal.outcome.resultCopy) });
+        await persist({
+          snapshot: terminal.state,
+          nextScreen: {
+            type: 'objective-quiz', phase: 'correct-feedback', subject: screen.subject,
+            question: screen.question,
+            continuation: { kind: 'celebration', resultCopy: terminal.outcome.resultCopy },
+            ...nextContext,
+          },
+        });
+      }
+    },
+    finishObjectiveFeedback(): void {
+      if (interactionBlocked() || screen.type !== 'objective-quiz' || screen.phase !== 'correct-feedback') return;
+      const context = participant(screen)!;
+      if (screen.continuation.kind === 'question') {
+        setScreen({
+          type: 'objective-quiz', phase: 'question',
+          subject: screen.continuation.subject, question: screen.continuation.question, ...context,
+        });
+      } else {
+        setScreen(terminalCelebration(context, screen.continuation.resultCopy));
       }
     },
     async desistObjective(): Promise<void> {
-      if (interactionBlocked() || screen.type !== 'objective-quiz') return;
+      if (interactionBlocked() || screen.type !== 'objective-quiz' || screen.phase !== 'question') return;
       const context = participant(screen)!;
       const result = terminateObjectiveQuiz({
         state: durableState, nickname: screen.nickname, reason: 'desist', contentId: screen.question.id,

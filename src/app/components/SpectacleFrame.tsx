@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
-export type SpectacleVariant = 'standard' | 'wheel' | 'reveal' | 'cards' | 'surprise' | 'celebration';
+export type SpectacleVariant = 'standard' | 'wheel' | 'reveal' | 'cards' | 'surprise' | 'celebration' | 'correct';
 
 type SpectacleFrameProps = {
   children: ReactNode;

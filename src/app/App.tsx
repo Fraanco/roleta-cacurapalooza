@@ -55,7 +55,9 @@ function spectacleFor(screen: PartyFlowScreen): { key: string; variant: Spectacl
     case 'category-choice':
       return { key: `cards-${screen.category}`, variant: 'cards' };
     case 'objective-quiz':
-      return { key: `objective-${screen.question.id}`, variant: 'standard' };
+      return screen.phase === 'correct-feedback'
+        ? { key: `objective-correct-${screen.question.id}`, variant: 'correct' }
+        : { key: `objective-${screen.question.id}`, variant: 'standard' };
     case 'both-quiz':
       return { key: `both-${screen.phase}-${screen.question.id}`, variant: screen.phase === 'result' ? 'reveal' : 'standard' };
     case 'mission':
@@ -123,9 +125,16 @@ function ParticipantApp({ initialState, repository, random, now, createId, autoS
   return <>
     <SpectacleFrame sequenceKey={spectacle.key} variant={spectacle.variant}
       reducedMotion={flow.durableState.settings.reducedMotion}
-      durationMs={screen.type === 'wheel' && screen.phase === 'spinning' ? 2_500 : undefined}
+      durationMs={screen.type === 'wheel' && screen.phase === 'spinning'
+        ? 2_500
+        : screen.type === 'objective-quiz' && screen.phase === 'correct-feedback'
+          ? 800
+          : undefined}
       onSequenceComplete={screen.type === 'wheel' && screen.phase === 'spinning'
-        ? actions.finishSpin : undefined}>
+        ? actions.finishSpin
+        : screen.type === 'objective-quiz' && screen.phase === 'correct-feedback'
+          ? actions.finishObjectiveFeedback
+          : undefined}>
       <div data-testid="participant-content" data-screen={screen.type}
         inert={flow.saveError ? true : undefined}
         aria-hidden={flow.saveError ? true : undefined}>{content}</div>

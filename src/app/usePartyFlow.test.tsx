@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { eventContent } from '../content/eventContent';
 import { createDefaultPartyState, partyStateSchema, type PartyState } from '../model/partyState';
@@ -57,9 +57,15 @@ describe('usePartyFlow', () => {
     act(() => result.current.actions.start());
     act(() => result.current.actions.submitNickname('Bia'));
     act(() => result.current.actions.spin());
-    expect(result.current.screen).toMatchObject({ type: 'wheel', phase: 'spinning', category: 'quiz' });
+    expect(result.current.screen).toMatchObject({
+      type: 'wheel', phase: 'spinning', category: 'quiz',
+      enabledCategories: ['quiz', 'mission', 'prize'],
+    });
     act(() => result.current.actions.finishSpin());
-    expect(result.current.screen).toMatchObject({ type: 'wheel', phase: 'revealed', category: 'quiz' });
+    expect(result.current.screen).toMatchObject({
+      type: 'wheel', phase: 'revealed', category: 'quiz',
+      enabledCategories: ['quiz', 'mission', 'prize'],
+    });
 
     act(() => result.current.actions.openCategory());
     expect(result.current.screen).toMatchObject({
@@ -166,7 +172,7 @@ describe('usePartyFlow', () => {
     expect(result.current.screen).toMatchObject({ type: 'wheel', phase: 'revealed', category: 'prize' });
   });
 
-  it('saves a correct objective answer before drawing again and a wrong answer atomically terminates', async () => {
+  it('saves a correct objective answer, shows feedback, then a wrong answer atomically terminates', async () => {
     const repository = new MemoryRepository();
     const initialState = createDefaultPartyState(eventContent.initialChallenge);
     const { result } = renderHook(() => usePartyFlow({
@@ -189,6 +195,11 @@ describe('usePartyFlow', () => {
     await act(() => result.current.actions.answerObjective(first!.correctOptionId));
     expect(repository.saved[0].objectiveAnswers).toHaveLength(1);
     expect(repository.saved[0].participations).toEqual([]);
+    expect(result.current.screen).toMatchObject({
+      type: 'objective-quiz', phase: 'correct-feedback', currentPoints: 1,
+    });
+
+    act(() => result.current.actions.finishObjectiveFeedback());
     expect(result.current.screen).toMatchObject({ type: 'objective-quiz', phase: 'question' });
 
     const second = result.current.screen.type === 'objective-quiz' ? result.current.screen.question : null;
@@ -197,6 +208,98 @@ describe('usePartyFlow', () => {
     expect(repository.saved[1].objectiveAnswers).toHaveLength(2);
     expect(repository.saved[1].participations).toHaveLength(1);
     expect(repository.saved[1].completedParticipationCount).toBe(1);
+    expect(result.current.screen.type).toBe('celebration');
+  });
+
+  it('freezes the historical single-game quiz record when the nickname is submitted', () => {
+    const repository = new MemoryRepository();
+    const initialState = partyStateSchema.parse({
+      ...createDefaultPartyState(eventContent.initialChallenge),
+      completedParticipationCount: 2,
+      participations: [
+        {
+          id: 'quiz-record', createdAt: '2026-08-03T10:00:00.000Z', recordType: 'terminal-participation',
+          normalizedNickname: 'ana', displayNickname: 'Ana', contentId: 'q', contentText: 'Quiz',
+          mainCategory: 'quiz', terminalReason: 'objective-wrong', resultCopy: 'Fim', pointsEarned: 4,
+        },
+        {
+          id: 'mission-record', createdAt: '2026-08-03T11:00:00.000Z', recordType: 'terminal-participation',
+          normalizedNickname: 'bia', displayNickname: 'Bia', contentId: 'm', contentText: 'Missão',
+          mainCategory: 'mission', terminalReason: 'mission-success', resultCopy: 'Fim', pointsEarned: 9,
+        },
+      ],
+    });
+    const { result } = renderHook(() => usePartyFlow({ initialState, repository }));
+
+    act(() => result.current.actions.start());
+    act(() => result.current.actions.submitNickname('Lia'));
+
+    expect(result.current.screen).toMatchObject({
+      type: 'wheel', historicalQuizRecord: { points: 4, displayNickname: 'Ana' },
+    });
+  });
+
+  it('keeps objective option order and its prepared successor stable across save retry', async () => {
+    const repository = new MemoryRepository();
+    repository.failNext = true;
+    const initialState = createDefaultPartyState(eventContent.initialChallenge);
+    const random = vi.fn(sequence(0.1, 0.9, 0, 0, 0.9, 0.9, 0, 0, 0.9, 0.9));
+    const { result } = renderHook(() => usePartyFlow({
+      initialState, repository, random,
+      now: () => '2026-08-03T12:00:00.000Z', createId: ids(),
+    }));
+
+    act(() => result.current.actions.start());
+    act(() => result.current.actions.submitNickname('Bia'));
+    act(() => result.current.actions.spin());
+    act(() => result.current.actions.finishSpin());
+    act(() => result.current.actions.openCategory());
+    act(() => result.current.actions.selectCategoryChoice('franco'));
+    const answered = result.current.screen.type === 'objective-quiz' ? result.current.screen.question : null;
+    const source = eventContent.objectiveQuestions.find(({ id }) => id === answered!.id)!;
+    expect(answered!.options.map(({ id }) => id)).not.toEqual(source.options.map(({ id }) => id));
+
+    await act(() => result.current.actions.answerObjective(answered!.correctOptionId));
+    expect(result.current.saveError).toBe('Não consegui salvar');
+    expect(result.current.screen).toMatchObject({ type: 'objective-quiz', phase: 'question' });
+    expect(result.current.screen.type === 'objective-quiz'
+      ? result.current.screen.question.options : []).toEqual(answered!.options);
+
+    await act(() => result.current.actions.retrySave());
+    expect(result.current.screen).toMatchObject({ type: 'objective-quiz', phase: 'correct-feedback' });
+    if (result.current.screen.type !== 'objective-quiz' || result.current.screen.phase !== 'correct-feedback') return;
+    const prepared = result.current.screen.continuation;
+    expect(result.current.screen.question.options).toEqual(answered!.options);
+    const callsBeforeFinish = random.mock.calls.length;
+
+    act(() => result.current.actions.finishObjectiveFeedback());
+    if (prepared.kind === 'question') {
+      expect(result.current.screen).toMatchObject({ type: 'objective-quiz', phase: 'question' });
+      expect(result.current.screen.type === 'objective-quiz'
+        ? result.current.screen.question.options : []).toEqual(prepared.question.options);
+    }
+    expect(repository.attempts[1]).toBe(repository.attempts[0]);
+    expect(random).toHaveBeenCalledTimes(callsBeforeFinish);
+  });
+
+  it('keeps objective desist as a direct single terminal save', async () => {
+    const repository = new MemoryRepository();
+    const initialState = createDefaultPartyState(eventContent.initialChallenge);
+    const { result } = renderHook(() => usePartyFlow({
+      initialState, repository, random: sequence(0.1, 0.9, 0),
+      now: () => '2026-08-03T12:00:00.000Z', createId: ids(),
+    }));
+    act(() => result.current.actions.start());
+    act(() => result.current.actions.submitNickname('Bia'));
+    act(() => result.current.actions.spin());
+    act(() => result.current.actions.finishSpin());
+    act(() => result.current.actions.openCategory());
+    act(() => result.current.actions.selectCategoryChoice('lustri'));
+
+    await act(() => result.current.actions.desistObjective());
+
+    expect(repository.saved).toHaveLength(1);
+    expect(repository.saved[0].participations[0].terminalReason).toBe('objective-desist');
     expect(result.current.screen.type).toBe('celebration');
   });
 
@@ -257,12 +360,12 @@ describe('usePartyFlow', () => {
     const question = eventContent.bothQuestions[0];
     const initialState = partyStateSchema.parse({
       ...createDefaultPartyState(eventContent.initialChallenge),
-      bothVotes: [1, 2].map((number) => ({
-        id: `prior-${number}`, createdAt: '2026-08-03T11:00:00.000Z', recordType: 'both-vote',
-        normalizedNickname: 'ana', displayNickname: 'Ana', contentId: question.id,
-        contentText: question.prompt, chosenValue: question.options[0].id,
+      bothVotes: eventContent.bothQuestions.flatMap((item, questionIndex) => [1, 2].map((number) => ({
+        id: `prior-${questionIndex}-${number}`, createdAt: '2026-08-03T11:00:00.000Z', recordType: 'both-vote',
+        normalizedNickname: 'ana', displayNickname: 'Ana', contentId: item.id,
+        contentText: item.prompt, chosenValue: item.options[0].id,
         result: 'majority', source: 'main', awardedPoints: 1,
-      })),
+      }))),
     });
     const { result } = renderHook(() => usePartyFlow({
       initialState, repository, random: sequence(0.1, 0.9, 0),
@@ -274,7 +377,8 @@ describe('usePartyFlow', () => {
     act(() => result.current.actions.finishSpin());
     act(() => result.current.actions.openCategory());
     act(() => result.current.actions.selectCategoryChoice('ambos'));
-    await act(() => result.current.actions.voteBoth(question.options[1].id));
+    const displayed = result.current.screen.type === 'both-quiz' ? result.current.screen.question : question;
+    await act(() => result.current.actions.voteBoth(displayed.options[1].id));
     expect(result.current.screen).toMatchObject({ type: 'both-quiz', phase: 'result', terminal: true });
 
     await act(() => result.current.actions.desistBoth());
