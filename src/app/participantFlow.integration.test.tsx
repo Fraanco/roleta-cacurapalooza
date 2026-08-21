@@ -33,8 +33,8 @@ function sequence(...values: number[]): () => number {
 
 async function identify(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Começar' }));
-  await user.type(screen.getByLabelText('Apelido'), 'Bia');
-  await user.click(screen.getByRole('button', { name: 'Continuar' }));
+  expect(screen.getByRole('button', { name: 'Girar roleta' })).toBeInTheDocument();
+  expect(screen.queryByLabelText('Apelido')).not.toBeInTheDocument();
 }
 
 async function spinAndSkip(user: ReturnType<typeof userEvent.setup>) {

@@ -29,10 +29,6 @@ type ParticipantContext = {
   historicalQuizRecord: QuizRecord | null;
 };
 
-type ObjectiveContinuation =
-  | { kind: 'question'; subject: 'franco' | 'lustri'; question: ObjectiveQuestion }
-  | { kind: 'celebration'; resultCopy: string };
-
 export type QuizChoice = {
   id: 'franco' | 'lustri' | 'ambos';
   label: 'Franco' | 'Lustri' | 'Ambos';
@@ -58,10 +54,6 @@ export type PartyFlowScreen =
   | ({ type: 'category-choice'; category: 'quiz'; choices: QuizChoice[] } & ParticipantContext)
   | ({ type: 'category-choice'; category: 'mission'; choices: MissionCard[] } & ParticipantContext)
   | ({ type: 'objective-quiz'; phase: 'question'; subject: 'franco' | 'lustri'; question: ObjectiveQuestion } & ParticipantContext)
-  | ({
-      type: 'objective-quiz'; phase: 'correct-feedback'; subject: 'franco' | 'lustri';
-      question: ObjectiveQuestion; continuation: ObjectiveContinuation;
-    } & ParticipantContext)
   | ({
       type: 'both-quiz'; phase: 'question'; question: BothQuestion;
     } & ParticipantContext)
@@ -152,7 +144,15 @@ export function usePartyFlow({
 
   const actions = useMemo(() => ({
     start(): void {
-      if (!interactionBlocked()) setScreen({ type: 'nickname' });
+      if (interactionBlocked()) return;
+      const participantNumber = durableState.completedParticipationCount + 1;
+      setScreen({
+        type: 'wheel', phase: 'ready', nickname: `Participante ${participantNumber}`,
+        startingPoints: 0, currentPoints: 0,
+        enabledCategories: [...durableState.settings.enabledCategories],
+        historicalQuizRecord: selectQuizRecord(durableState.participations),
+        seenObjectiveIds: [], seenBothIds: [], mainFirstVoteCount: 0, surpriseQuestionId: null,
+      });
     },
     async updateSettings(settings: PartyState['settings']): Promise<void> {
       if (interactionBlocked() || screen.type !== 'invitation') return;
@@ -283,7 +283,7 @@ export function usePartyFlow({
       const context = participant(screen)!;
       const result = answerObjectiveQuestion({
         state: durableState, nickname: screen.nickname, question: screen.question,
-        chosenOptionId: optionId, answerRecordId: createId(), terminalRecordId: createId(), createdAt: now(),
+        chosenOptionId: optionId, answerRecordId: createId(), createdAt: now(),
         startingPoints: screen.startingPoints, currentPoints: screen.currentPoints,
       });
       const nextContext = {
@@ -291,8 +291,20 @@ export function usePartyFlow({
         currentPoints: context.currentPoints + (result.outcome.kind === 'correct' ? 1 : 0),
         seenObjectiveIds: [...context.seenObjectiveIds, screen.question.id],
       };
-      if (result.outcome.terminal) {
-        await persist({ snapshot: result.state, nextScreen: terminalCelebration(nextContext, result.outcome.resultCopy) });
+      const questionsAnswered = nextContext.seenObjectiveIds.length;
+      if (questionsAnswered >= 5) {
+        const score = nextContext.currentPoints - screen.startingPoints;
+        const resultCopy = score >= 3
+          ? `Você acertou ${score} de 5 perguntas e ganhou um shot!`
+          : `Você acertou ${score} de 5 perguntas.`;
+        const terminal = terminateObjectiveQuiz({
+          state: result.state, nickname: screen.nickname, reason: 'exhausted',
+          contentId: screen.question.id, contentText: screen.question.prompt,
+          terminalRecordId: createId(), createdAt: now(), startingPoints: screen.startingPoints,
+          currentPoints: nextContext.currentPoints,
+          resultCopy,
+        });
+        await persist({ snapshot: terminal.state, nextScreen: terminalCelebration(nextContext, terminal.outcome.resultCopy) });
         return;
       }
       const pool = eventContent.objectiveQuestions.filter(({ subject }) => subject === screen.subject);
@@ -301,12 +313,8 @@ export function usePartyFlow({
         await persist({
           snapshot: result.state,
           nextScreen: {
-            type: 'objective-quiz', phase: 'correct-feedback', subject: screen.subject,
-            question: screen.question,
-            continuation: {
-              kind: 'question', subject: screen.subject,
-              question: shuffleObjectiveQuestion(next.value, random),
-            },
+            type: 'objective-quiz', phase: 'question', subject: screen.subject,
+            question: shuffleObjectiveQuestion(next.value, random),
             ...nextContext,
           },
         });
@@ -320,24 +328,9 @@ export function usePartyFlow({
         await persist({
           snapshot: terminal.state,
           nextScreen: {
-            type: 'objective-quiz', phase: 'correct-feedback', subject: screen.subject,
-            question: screen.question,
-            continuation: { kind: 'celebration', resultCopy: terminal.outcome.resultCopy },
-            ...nextContext,
+            type: 'celebration', ...nextContext, resultCopy: terminal.outcome.resultCopy,
           },
         });
-      }
-    },
-    finishObjectiveFeedback(): void {
-      if (interactionBlocked() || screen.type !== 'objective-quiz' || screen.phase !== 'correct-feedback') return;
-      const context = participant(screen)!;
-      if (screen.continuation.kind === 'question') {
-        setScreen({
-          type: 'objective-quiz', phase: 'question',
-          subject: screen.continuation.subject, question: screen.continuation.question, ...context,
-        });
-      } else {
-        setScreen(terminalCelebration(context, screen.continuation.resultCopy));
       }
     },
     async desistObjective(): Promise<void> {

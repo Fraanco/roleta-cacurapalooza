@@ -14,7 +14,6 @@ import { CelebrationScreen } from './screens/CelebrationScreen';
 import { ChallengeScreen } from './screens/ChallengeScreen';
 import { InvitationScreen } from './screens/InvitationScreen';
 import { MissionScreen } from './screens/MissionScreen';
-import { NicknameScreen } from './screens/NicknameScreen';
 import { ObjectiveQuizScreen } from './screens/ObjectiveQuizScreen';
 import { PrizeScreen } from './screens/PrizeScreen';
 import { RecoveryScreen } from './screens/RecoveryScreen';
@@ -71,9 +70,7 @@ function spectacleFor(screen: PartyFlowScreen): { key: string; variant: Spectacl
     case 'category-choice':
       return { key: `cards-${screen.category}`, variant: 'cards' };
     case 'objective-quiz':
-      return screen.phase === 'correct-feedback'
-        ? { key: `objective-correct-${screen.question.id}`, variant: 'correct' }
-        : { key: `objective-${screen.question.id}`, variant: 'standard' };
+      return { key: `objective-${screen.question.id}`, variant: 'standard' };
     case 'both-quiz':
       return { key: `both-${screen.phase}-${screen.question.id}`, variant: screen.phase === 'result' ? 'reveal' : 'standard' };
     case 'mission':
@@ -110,7 +107,6 @@ function ParticipantApp({ initialState, repository, random, now, createId, autoS
   switch (screen.type) {
     case 'invitation': content = <InvitationScreen onStart={actions.start}
       onFacilitator={() => setFacilitatorOpen(true)} />; break;
-    case 'nickname': content = <NicknameScreen onSubmit={actions.submitNickname} />; break;
     case 'wheel': content = <WheelScreen screen={screen} onSpin={actions.spin} onOpen={actions.openCategory} busy={busy} />; break;
     case 'surprise': content = <SurpriseScreen screen={screen} onVote={actions.voteSurprise} onResume={actions.resumeReveal} busy={busy} />; break;
     case 'category-choice': content = <CategoryChoiceScreen screen={screen} onSelect={actions.selectCategoryChoice} />; break;
@@ -145,17 +141,11 @@ function ParticipantApp({ initialState, repository, random, now, createId, autoS
       reducedMotion={reducedMotion}
       durationMs={screen.type === 'wheel' && screen.phase === 'spinning'
         ? 2_500
-        : screen.type === 'objective-quiz' && screen.phase === 'correct-feedback'
-          ? 800
-          : undefined}
-      reducedDurationMs={screen.type === 'objective-quiz' && screen.phase === 'correct-feedback'
-        ? 800 : undefined}
-      skippable={!(screen.type === 'objective-quiz' && screen.phase === 'correct-feedback')}
+        : undefined}
+      skippable
       onSequenceComplete={screen.type === 'wheel' && screen.phase === 'spinning'
         ? actions.finishSpin
-        : screen.type === 'objective-quiz' && screen.phase === 'correct-feedback'
-          ? actions.finishObjectiveFeedback
-          : undefined}>
+        : undefined}>
       <div data-testid="participant-content" data-screen={screen.type}
         inert={flow.saveError ? true : undefined}
         aria-hidden={flow.saveError ? true : undefined}>{content}</div>

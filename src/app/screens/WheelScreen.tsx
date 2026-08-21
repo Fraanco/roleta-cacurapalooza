@@ -30,7 +30,7 @@ export function WheelScreen({ screen, onSpin, onOpen, busy }: {
   };
 
   return <main className="flow-shell"><section className="flow-card"><p className="eyebrow">Roleta da sorte</p>
-    <h2>{screen.phase === 'ready' ? `Vai, ${screen.nickname}!`
+    <h2>{screen.phase === 'ready' ? `Roda a roletaaa!`
       : screen.phase === 'spinning' ? 'SEGURA!' : labels[screen.category]}</h2>
     <div data-testid="wheel-visual" data-phase={screen.phase}
       data-category={screen.phase === 'revealed' ? screen.category : undefined}
@@ -51,12 +51,11 @@ export function WheelScreen({ screen, onSpin, onOpen, busy }: {
             </span>
           </span>;
         })}
-        <span className="wheel-hub">C</span>
+        <span className="wheel-hub"></span>
       </div>
     </div>
-    {screen.phase === 'ready' ? <><ul className="wheel-categories" aria-label="Categorias ativas">
-      {screen.enabledCategories.map((category) => <li key={category}>{labels[category]}</li>)}</ul>
-      <button className="action-button" disabled={busy} onClick={onSpin}>Girar roleta</button></>
+    {screen.phase === 'ready'
+      ? <button className="action-button" disabled={busy} onClick={onSpin}>Girar roleta</button>
       : screen.phase === 'spinning'
         ? <p className="question-copy" aria-live="polite">A roleta está girando...</p>
         : <button className="action-button" disabled={busy} onClick={onOpen}>Ver {labels[screen.category]}</button>}

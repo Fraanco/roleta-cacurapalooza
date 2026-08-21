@@ -89,9 +89,8 @@ describe('SpectacleFrame', () => {
     expect(screen.getByTestId('participant-content')).toHaveAttribute('data-screen', 'invitation');
     expect(screen.getByTestId('spectacle-frame')).toContainElement(screen.getByTestId('participant-content'));
     await user.click(screen.getByRole('button', { name: 'Começar' }));
-    expect(screen.getByTestId('participant-content')).toHaveAttribute('data-screen', 'nickname');
-    await user.type(screen.getByLabelText('Apelido'), 'Bia');
-    await user.click(screen.getByRole('button', { name: 'Continuar' }));
+    expect(screen.getByTestId('participant-content')).toHaveAttribute('data-screen', 'wheel');
+    expect(screen.queryByLabelText('Apelido')).not.toBeInTheDocument();
     expect(screen.getByTestId('wheel-visual')).toHaveAttribute('data-phase', 'ready');
     await user.click(screen.getByRole('button', { name: 'Girar roleta' }));
     expect(screen.getByTestId('wheel-visual')).toHaveAttribute('data-phase', 'spinning');

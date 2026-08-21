@@ -16,28 +16,27 @@ const context = {
 };
 
 describe('quiz screens', () => {
-  it('blocks objective answers and highlights the score during correct feedback', () => {
+  it('renders objective questions without immediate correctness feedback or record', () => {
     const question = eventContent.objectiveQuestions[0];
     const quiz = {
-      type: 'objective-quiz', phase: 'correct-feedback', subject: question.subject,
-      question, continuation: { kind: 'celebration', resultCopy: 'Fim' }, ...context,
+      type: 'objective-quiz', phase: 'question', subject: question.subject,
+      question, ...context,
     } as Extract<PartyFlowScreen, { type: 'objective-quiz' }>;
     render(<ObjectiveQuizScreen screen={quiz} onAnswer={vi.fn()} onDesist={vi.fn()} busy={false} />);
 
-    expect(screen.getByRole('status')).toHaveTextContent('ACERTOU!');
-    expect(screen.getByTestId('quiz-current-score')).toHaveAttribute('data-highlight', 'true');
-    screen.getAllByTestId('answer-card').forEach((button) => expect(button).toBeDisabled());
-    expect(screen.queryByRole('button', { name: 'Desistir' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('quiz-score-bar')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('answer-card')).toHaveLength(question.options.length);
   });
 
-  it('shows the score bar in both phases of Ambos', () => {
+  it('does not show the participant record in either phase of Ambos', () => {
     const question = eventContent.bothQuestions[0];
     const questionScreen = {
       type: 'both-quiz', phase: 'question', question, ...context,
     } as Extract<PartyFlowScreen, { type: 'both-quiz' }>;
     const { rerender } = render(<BothQuizScreen screen={questionScreen}
       onVote={vi.fn()} onContinue={vi.fn()} onDesist={vi.fn()} busy={false} />);
-    expect(screen.getByTestId('quiz-score-bar')).toBeInTheDocument();
+    expect(screen.queryByTestId('quiz-score-bar')).not.toBeInTheDocument();
 
     const resultScreen = {
       ...questionScreen, phase: 'result', percentages: question.options.map(({ id }, index) => ({
@@ -46,7 +45,7 @@ describe('quiz screens', () => {
     } as Extract<PartyFlowScreen, { type: 'both-quiz' }>;
     rerender(<BothQuizScreen screen={resultScreen}
       onVote={vi.fn()} onContinue={vi.fn()} onDesist={vi.fn()} busy={false} />);
-    expect(screen.getByTestId('quiz-score-bar')).toBeInTheDocument();
+    expect(screen.queryByTestId('quiz-score-bar')).not.toBeInTheDocument();
   });
 
   it('does not show the game score bar during a surprise question', () => {

@@ -31,7 +31,7 @@ function ids(): () => string {
 }
 
 describe('usePartyFlow', () => {
-  it('starts every ephemeral participation at invitation, then asks for nickname', () => {
+  it('starts the current participant directly on the wheel with a default nickname', () => {
     const repository = new MemoryRepository();
     const initialState = createDefaultPartyState(eventContent.initialChallenge);
     const { result } = renderHook(() => usePartyFlow({ initialState, repository }));
@@ -39,10 +39,7 @@ describe('usePartyFlow', () => {
     expect(result.current.screen.type).toBe('invitation');
 
     act(() => result.current.actions.start());
-    expect(result.current.screen.type).toBe('nickname');
-
-    act(() => result.current.actions.submitNickname('  Bia  '));
-    expect(result.current.screen).toMatchObject({ type: 'wheel', nickname: 'Bia', phase: 'ready' });
+    expect(result.current.screen).toMatchObject({ type: 'wheel', nickname: 'Participante 1', phase: 'ready' });
   });
 
   it('keeps the category hidden while spinning, then reveals the same Quiz result', () => {
@@ -172,13 +169,13 @@ describe('usePartyFlow', () => {
     expect(result.current.screen).toMatchObject({ type: 'wheel', phase: 'revealed', category: 'prize' });
   });
 
-  it('saves a correct objective answer, shows feedback, then a wrong answer atomically terminates', async () => {
+  it('asks five objective questions and reports the score only at the end', async () => {
     const repository = new MemoryRepository();
     const initialState = createDefaultPartyState(eventContent.initialChallenge);
     const { result } = renderHook(() => usePartyFlow({
       initialState,
       repository,
-      random: sequence(0.1, 0.9, 0, 0),
+      random: sequence(0.1, 0.9, 0),
       now: () => '2026-08-03T12:00:00.000Z',
       createId: ids(),
     }));
@@ -190,25 +187,24 @@ describe('usePartyFlow', () => {
     act(() => result.current.actions.openCategory());
     act(() => result.current.actions.selectCategoryChoice('franco'));
     expect(result.current.screen.type).toBe('objective-quiz');
-    const first = result.current.screen.type === 'objective-quiz' ? result.current.screen.question : null;
+    for (let questionNumber = 0; questionNumber < 5; questionNumber += 1) {
+      const current = result.current.screen.type === 'objective-quiz' ? result.current.screen.question : null;
+      const answer = questionNumber < 3
+        ? current!.correctOptionId
+        : current!.options.find(({ id }) => id !== current!.correctOptionId)!.id;
+      await act(() => result.current.actions.answerObjective(answer));
+      expect(repository.saved[questionNumber].objectiveAnswers).toHaveLength(questionNumber + 1);
+      if (questionNumber < 4) {
+        expect(repository.saved[questionNumber].participations).toEqual([]);
+        expect(result.current.screen).toMatchObject({ type: 'objective-quiz', phase: 'question' });
+      }
+    }
 
-    await act(() => result.current.actions.answerObjective(first!.correctOptionId));
-    expect(repository.saved[0].objectiveAnswers).toHaveLength(1);
-    expect(repository.saved[0].participations).toEqual([]);
+    expect(repository.saved[4].participations).toHaveLength(1);
+    expect(repository.saved[4].completedParticipationCount).toBe(1);
     expect(result.current.screen).toMatchObject({
-      type: 'objective-quiz', phase: 'correct-feedback', currentPoints: 1,
+      type: 'celebration', resultCopy: 'Você acertou 3 de 5 perguntas e ganhou um shot!',
     });
-
-    act(() => result.current.actions.finishObjectiveFeedback());
-    expect(result.current.screen).toMatchObject({ type: 'objective-quiz', phase: 'question' });
-
-    const second = result.current.screen.type === 'objective-quiz' ? result.current.screen.question : null;
-    const wrong = second!.options.find(({ id }) => id !== second!.correctOptionId)!;
-    await act(() => result.current.actions.answerObjective(wrong.id));
-    expect(repository.saved[1].objectiveAnswers).toHaveLength(2);
-    expect(repository.saved[1].participations).toHaveLength(1);
-    expect(repository.saved[1].completedParticipationCount).toBe(1);
-    expect(result.current.screen.type).toBe('celebration');
   });
 
   it('freezes the historical single-game quiz record when the nickname is submitted', () => {
@@ -265,21 +261,13 @@ describe('usePartyFlow', () => {
     expect(result.current.screen.type === 'objective-quiz'
       ? result.current.screen.question.options : []).toEqual(answered!.options);
 
+    const callsBeforeRetry = random.mock.calls.length;
     await act(() => result.current.actions.retrySave());
-    expect(result.current.screen).toMatchObject({ type: 'objective-quiz', phase: 'correct-feedback' });
-    if (result.current.screen.type !== 'objective-quiz' || result.current.screen.phase !== 'correct-feedback') return;
-    const prepared = result.current.screen.continuation;
-    expect(result.current.screen.question.options).toEqual(answered!.options);
-    const callsBeforeFinish = random.mock.calls.length;
-
-    act(() => result.current.actions.finishObjectiveFeedback());
-    if (prepared.kind === 'question') {
-      expect(result.current.screen).toMatchObject({ type: 'objective-quiz', phase: 'question' });
-      expect(result.current.screen.type === 'objective-quiz'
-        ? result.current.screen.question.options : []).toEqual(prepared.question.options);
-    }
+    expect(result.current.screen).toMatchObject({ type: 'objective-quiz', phase: 'question' });
+    expect(result.current.screen.type === 'objective-quiz'
+      ? result.current.screen.question.options : []).not.toEqual(answered!.options);
     expect(repository.attempts[1]).toBe(repository.attempts[0]);
-    expect(random).toHaveBeenCalledTimes(callsBeforeFinish);
+    expect(random).toHaveBeenCalledTimes(callsBeforeRetry);
   });
 
   it('keeps objective desist as a direct single terminal save', async () => {

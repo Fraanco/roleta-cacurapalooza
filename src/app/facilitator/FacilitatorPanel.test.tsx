@@ -73,8 +73,7 @@ describe('FacilitatorPanel', () => {
     await waitFor(() => expect(repository.current.settings.enabledCategories).toEqual(['mission']));
     await user.click(screen.getByRole('button', { name: 'Fechar painel' }));
     await user.click(screen.getByRole('button', { name: 'Começar' }));
-    await user.type(screen.getByLabelText('Apelido'), 'Bia');
-    await user.click(screen.getByRole('button', { name: 'Continuar' }));
+    expect(screen.queryByLabelText('Apelido')).not.toBeInTheDocument();
 
     expect(screen.getByRole('list', { name: 'Categorias ativas' })).toHaveTextContent('Missão');
     expect(screen.queryByText('Quiz')).not.toBeInTheDocument();

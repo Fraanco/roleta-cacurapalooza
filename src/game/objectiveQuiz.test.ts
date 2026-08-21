@@ -76,7 +76,7 @@ describe('answerObjectiveQuestion', () => {
     expect(result.state.scores.bia.displayNickname).toBe('Bia');
   });
 
-  it('appends a wrong answer plus exactly one terminal record and increments the count', () => {
+  it('appends a wrong answer without ending the round', () => {
     const initial = state();
     const result = answerObjectiveQuestion({
       state: initial,
@@ -84,7 +84,6 @@ describe('answerObjectiveQuestion', () => {
       question,
       chosenOptionId: question.options.find(({ id }) => id !== question.correctOptionId)!.id,
       answerRecordId: 'answer-wrong',
-      terminalRecordId: 'terminal-wrong',
       createdAt,
       startingPoints: 4,
       currentPoints: 6,
@@ -92,15 +91,9 @@ describe('answerObjectiveQuestion', () => {
 
     expect(result.state.objectiveAnswers).toHaveLength(1);
     expect(result.state.objectiveAnswers[0]).toMatchObject({ result: 'wrong', awardedPoints: 0 });
-    expect(result.state.participations).toHaveLength(1);
-    expect(result.state.participations[0]).toMatchObject({
-      id: 'terminal-wrong',
-      terminalReason: 'objective-wrong',
-      pointsEarned: 2,
-    });
-    expect(result.state.completedParticipationCount).toBe(1);
-    expect(result.outcome.resultCopy.toLowerCase()).not.toMatch(/perdeu|erro|ruim/u);
-    expect(result.outcome.terminal).toBe(true);
+    expect(result.state.participations).toEqual([]);
+    expect(result.state.completedParticipationCount).toBe(0);
+    expect(result.outcome).toMatchObject({ kind: 'wrong', terminal: false, awardedPoints: 0 });
     expect(initial.objectiveAnswers).toEqual([]);
   });
 
@@ -108,33 +101,33 @@ describe('answerObjectiveQuestion', () => {
     expect(() =>
       answerObjectiveQuestion({
         state: state(), nickname: 'Ana', question: { ...question, extra: true } as typeof question,
-        chosenOptionId: question.correctOptionId, answerRecordId: 'a', terminalRecordId: 't', createdAt,
+          chosenOptionId: question.correctOptionId, answerRecordId: 'a', createdAt,
         startingPoints: 0, currentPoints: 0,
       }),
     ).toThrow();
     expect(() =>
       answerObjectiveQuestion({
         state: state(), nickname: 'Ana', question, chosenOptionId: 'missing', answerRecordId: 'a',
-        terminalRecordId: 't', createdAt, startingPoints: 0, currentPoints: 0,
+          createdAt, startingPoints: 0, currentPoints: 0,
       }),
     ).toThrow();
   });
 
-  it('does not validate an optional terminal ID on a correct nonterminal answer', () => {
+  it('does not require a terminal ID for a correct answer', () => {
     expect(() => answerObjectiveQuestion({
       state: state(), nickname: 'Ana', question, chosenOptionId: question.correctOptionId,
-      answerRecordId: 'answer-correct', terminalRecordId: '', createdAt,
+      answerRecordId: 'answer-correct', createdAt,
       startingPoints: 0, currentPoints: 0,
     })).not.toThrow();
   });
 
-  it('requires a terminal ID when an objective answer is wrong', () => {
+  it('does not require a terminal ID for a wrong answer', () => {
     expect(() => answerObjectiveQuestion({
       state: state(), nickname: 'Ana', question,
       chosenOptionId: question.options.find(({ id }) => id !== question.correctOptionId)!.id,
       answerRecordId: 'answer-wrong-no-terminal', createdAt,
       startingPoints: 0, currentPoints: 0,
-    })).toThrow();
+    })).not.toThrow();
   });
 });
 
