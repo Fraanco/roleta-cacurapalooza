@@ -158,8 +158,8 @@ describe('participant flow integration', () => {
 
     await user.click(screen.getByRole('button', { name: 'Começar' }));
     await act(async () => releaseLoad(repository.current!));
-    await user.type(await screen.findByLabelText('Apelido'), 'Bia');
-    await user.click(screen.getByRole('button', { name: 'Continuar' }));
+    expect(await screen.findByRole('button', { name: 'Girar roleta' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Apelido')).not.toBeInTheDocument();
     await spinAndSkip(user);
     await user.click(screen.getByRole('button', { name: 'Ver Prêmio' }));
     await user.click(screen.getByRole('button', { name: 'Shot entregue!' }));

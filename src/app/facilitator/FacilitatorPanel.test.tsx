@@ -75,8 +75,9 @@ describe('FacilitatorPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Começar' }));
     expect(screen.queryByLabelText('Apelido')).not.toBeInTheDocument();
 
-    expect(screen.getByRole('list', { name: 'Categorias ativas' })).toHaveTextContent('Missão');
-    expect(screen.queryByText('Quiz')).not.toBeInTheDocument();
+    expect(screen.getByTestId('wheel-label-mission')).toHaveTextContent('Missão');
+    expect(screen.queryByTestId('wheel-label-quiz')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('wheel-label-prize')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Abrir painel do facilitador' })).not.toBeInTheDocument();
   });
 

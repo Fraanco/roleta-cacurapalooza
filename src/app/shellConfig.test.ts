@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 
 import pagesWorkflow from '../../.github/workflows/pages.yml?raw';
 
+const normalizedPagesWorkflow = pagesWorkflow.replace(/\r\n/g, '\n');
+
 const globalStyles = readFileSync(
   resolve(process.cwd(), 'src/styles/global.css'),
   'utf8',
@@ -22,11 +24,11 @@ const rehearsal = readFileSync(resolve(process.cwd(), 'docs/event-rehearsal.md')
 
 describe('shell configuration', () => {
   it('scopes GitHub Pages permissions to the job that needs them', () => {
-    expect(pagesWorkflow).not.toMatch(/^permissions:/m);
-    expect(pagesWorkflow).toContain(
+    expect(normalizedPagesWorkflow).not.toMatch(/^permissions:/m);
+    expect(normalizedPagesWorkflow).toContain(
       ['  build:', '    permissions:', '      contents: read'].join('\n'),
     );
-    expect(pagesWorkflow).toContain(
+    expect(normalizedPagesWorkflow).toContain(
       [
         '  deploy:',
         '    needs: build',
