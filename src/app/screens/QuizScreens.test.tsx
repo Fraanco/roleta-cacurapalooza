@@ -1,5 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { eventContent } from '../../content/eventContent';
@@ -19,7 +18,6 @@ const context = {
 describe('quiz screens', () => {
   it('lights the selected objective answer green when correct and red when wrong', async () => {
     vi.useFakeTimers();
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const question = eventContent.objectiveQuestions[0];
     const quiz = {
       type: 'objective-quiz', phase: 'question', subject: question.subject,
@@ -30,13 +28,13 @@ describe('quiz screens', () => {
 
     const correctOption = screen.getByRole('button', { name: question.options.find(({ id }) => id === question.correctOptionId)!.text });
     const wrongOption = screen.getByRole('button', { name: question.options.find(({ id }) => id !== question.correctOptionId)!.text });
-    await user.click(correctOption);
+    fireEvent.click(correctOption);
     expect(correctOption).toHaveAttribute('data-feedback', 'correct');
     expect(wrongOption).not.toHaveAttribute('data-feedback');
     expect(onAnswer).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(899));
     expect(onAnswer).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(1));
+    await act(async () => vi.advanceTimersByTimeAsync(1));
     expect(onAnswer).toHaveBeenCalledWith(question.correctOptionId);
   });
 
