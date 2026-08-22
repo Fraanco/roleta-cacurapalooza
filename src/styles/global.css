@@ -298,6 +298,18 @@ button:disabled {
   transform: rotate(-1deg);
 }
 
+.choice-card[data-feedback='correct'] {
+  background: var(--color-lime);
+  box-shadow: 0 0 0 4px var(--color-black), 0 0 24px 8px var(--color-lime), var(--shadow-sticker);
+  animation: answer-correct 700ms ease-out both;
+}
+
+.choice-card[data-feedback='wrong'] {
+  background: var(--color-red-orange);
+  box-shadow: 0 0 0 4px var(--color-black), 0 0 24px 8px var(--color-red-orange), var(--shadow-sticker);
+  animation: answer-wrong 500ms ease-out both;
+}
+
 .question-copy,
 .result-copy,
 .percentage-list,

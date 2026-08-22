@@ -45,6 +45,17 @@
   to { opacity: 1; transform: scale(1); }
 }
 
+@keyframes answer-correct {
+  0%, 100% { filter: saturate(1); }
+  45% { filter: saturate(1.8) brightness(1.15); }
+}
+
+@keyframes answer-wrong {
+  0%, 100% { transform: translateX(0) rotate(0); }
+  25% { transform: translateX(-5px) rotate(-1deg); }
+  75% { transform: translateX(5px) rotate(1deg); }
+}
+
 @keyframes wheel-reduced-settle {
   from { opacity: 0; transform: rotate(var(--wheel-reduced-angle)) scale(0.98); }
   to { opacity: 1; transform: rotate(var(--wheel-reduced-angle)) scale(1); }
